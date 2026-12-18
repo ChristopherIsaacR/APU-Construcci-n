@@ -1,9 +1,0 @@
-@tailwind base;@tailwind components;@tailwind utilities;
-body{background:#f4f5f6;color:#1c2530;font-family:ui-sans-serif,system-ui,sans-serif}
-td,th{font-variant-numeric:tabular-nums}
-@layer components{
-.inp{@apply border border-line bg-white px-2 py-1.5 rounded-sm w-full focus:outline-2 focus:outline-hard}
-.btn{@apply bg-ink text-white px-3 py-1.5 rounded-sm font-medium hover:bg-black focus-visible:outline-2 focus-visible:outline-hard}
-.btn2{@apply border border-line bg-white px-3 py-1.5 rounded-sm hover:bg-paper}
-.th{@apply text-left font-medium text-sm text-slate-600 border-b-2 border-ink py-1.5 pr-3}
-.td{@apply border-b border-line py-1.5 pr-3}}
