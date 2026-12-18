@@ -11,7 +11,7 @@ export default async function Presupuesto({ params }: { params: Promise<{ id: st
   const [{ data: items }, { data: apus }] = await Promise.all([
     sb.from("presupuesto_importes").select("id,apu_id,cantidad,pu,importe").eq("project_id", id), // importes calculados en BD
     sb.from("apus").select("id,clave,descripcion,unidad").order("clave").limit(500)]);
-  const A = new Map((apus ?? []).map(a => [a.id, a]));
+  const A = new Map((apus ?? []).map(a => [a.id, a] as const));
   const total = (items ?? []).reduce((s, i) => s + Number(i.importe), 0);
   const ids = [...new Set((items ?? []).map(i => i.apu_id))];
   const { data: ls } = ids.length ? await sb.from("apu_lines").select("apu_id,cantidad,insumos(clave,descripcion,unidad,precio,tipo)").in("apu_id", ids) : { data: [] as any[] };

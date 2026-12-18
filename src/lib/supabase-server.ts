@@ -5,6 +5,6 @@ import { SUPABASE_URL, SUPABASE_KEY } from "./env";
 export async function supabaseServer() {
   const c = await cookies();
   return createServerClient(SUPABASE_URL!, SUPABASE_KEY!, {
-    cookies: { getAll: () => c.getAll(), setAll: (l) => { try { l.forEach(({ name, value, options }) => c.set(name, value, options)); } catch { /* Server Component: lo refresca el middleware */ } } },
+    cookies: { getAll: () => c.getAll(), setAll: (l: { name: string; value: string; options?: any }[]) => { try { l.forEach(({ name, value, options }) => c.set(name, value, options)); } catch { /* Server Component: lo refresca el middleware */ } } },
   });
 }
