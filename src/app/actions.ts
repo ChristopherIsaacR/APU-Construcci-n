@@ -12,7 +12,10 @@ const fail = (e: { message: string } | null) => { if (e) throw new Error(e.messa
 
 export async function crearOrg(f: FormData) {
   const { sb } = await ctx();
-  fail((await sb.rpc("create_organization", { p_name: txt(120).min(2).parse(f.get("name")) })).error);
+  const n = txt(120).min(2).safeParse(f.get("name"));
+  if (!n.success) redirect("/?error=" + encodeURIComponent("El nombre debe tener entre 2 y 120 caracteres"));
+  const { error } = await sb.rpc("create_organization", { p_name: n.data });
+  if (error) redirect("/?error=" + encodeURIComponent(error.message)); // muestra el motivo real en pantalla
   redirect("/");
 }
 export async function salir() { const { sb } = await ctx(); await sb.auth.signOut(); redirect("/login"); }
