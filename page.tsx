@@ -1,32 +1,34 @@
 import { notFound } from "next/navigation";
 import { ctx } from "@/lib/org";
-import { actualizarPct, agregarLinea } from "../../actions";
+import { agregarConcepto } from "../../actions";
 import { DelBtn } from "@/components/DelBtn";
 import { mxn, TIPOS } from "@/lib/fmt";
-export default async function ApuDetalle({ params }: { params: Promise<{ id: string }> }) {
+export default async function Presupuesto({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { sb, canWrite } = await ctx();
-  const { data: a } = await sb.from("apus").select("*").eq("id", id).maybeSingle();
-  if (!a) notFound();
-  const [{ data: lines }, { data: ins }, cd, pu] = await Promise.all([
-    sb.from("apu_lines").select("id,cantidad,insumos(clave,descripcion,unidad,precio,tipo)").eq("apu_id", id),
-    sb.from("insumos").select("id,clave,descripcion,unidad").order("clave").limit(1000),
-    sb.rpc("apu_costo_directo", { p_apu: id }), sb.rpc("apu_precio_unitario", { p_apu: id })]);
-  const P = [["indirecto_pct", "Indirectos %"], ["financiamiento_pct", "Financiamiento %"], ["utilidad_pct", "Utilidad %"], ["cargos_pct", "Cargos adicionales %"]] as const;
-  return (<div className="space-y-5">
-    <h1 className="text-2xl font-bold">{a.clave} · {a.descripcion} <span className="font-normal">({a.unidad})</span></h1>
-    {canWrite && <form action={agregarLinea} className="grid sm:grid-cols-4 gap-2 bg-white p-3 border border-line"><input type="hidden" name="apu_id" value={id} />
-      <select name="insumo_id" className="inp sm:col-span-2" required>{ins?.map(i => <option key={i.id} value={i.id}>{i.clave} — {i.descripcion} ({i.unidad})</option>)}</select>
-      <input name="cantidad" type="number" step="0.000001" min="0" className="inp" placeholder="Cantidad / rendimiento" required /><button className="btn">Agregar insumo</button></form>}
-    {!lines?.length ? <p>Esta matriz no tiene insumos. Agrégalos arriba para calcular el costo directo.</p> :
-    <table className="w-full"><thead><tr><th className="th">Insumo</th><th className="th">Tipo</th><th className="th text-right">Cantidad</th><th className="th text-right">Precio</th><th className="th text-right">Importe</th><th /></tr></thead>
-      <tbody>{lines.map((l: any) => <tr key={l.id}><td className="td">{l.insumos.clave} {l.insumos.descripcion}</td><td className="td">{TIPOS[l.insumos.tipo]}</td>
-        <td className="td text-right">{l.cantidad} {l.insumos.unidad}</td><td className="td text-right">{mxn(l.insumos.precio)}</td><td className="td text-right">{mxn(l.cantidad * l.insumos.precio)}</td>
-        <td className="td">{canWrite && <DelBtn tabla="apu_lines" id={l.id} volver={`/apus/${id}`} />}</td></tr>)}</tbody></table>}
-    <form action={actualizarPct} className="grid sm:grid-cols-5 gap-2 items-end"><input type="hidden" name="id" value={id} />
-      {P.map(([k, t]) => <label key={k} className="text-sm">{t}<input name={k} type="number" step="0.001" min="0" max="100" defaultValue={a[k]} className="inp" disabled={!canWrite} /></label>)}
-      {canWrite && <button className="btn2">Guardar porcentajes</button>}</form>
-    <dl className="bg-white border-l-4 border-hard p-4 grid grid-cols-2 max-w-sm gap-y-1"><dt>Costo directo</dt><dd className="text-right">{mxn(cd.data)}</dd>
-      <dt className="font-bold">Precio unitario</dt><dd className="text-right font-bold text-xl">{mxn(pu.data)}</dd></dl>
-    {canWrite && <DelBtn tabla="apus" id={id} volver="/apus" />}</div>);
+  const { data: p } = await sb.from("projects").select("id,nombre").eq("id", id).maybeSingle();
+  if (!p) notFound();
+  const [{ data: items }, { data: apus }] = await Promise.all([
+    sb.from("presupuesto_importes").select("id,apu_id,cantidad,pu,importe").eq("project_id", id), // importes calculados en BD
+    sb.from("apus").select("id,clave,descripcion,unidad").order("clave").limit(500)]);
+  const A = new Map((apus ?? []).map(a => [a.id, a]));
+  const total = (items ?? []).reduce((s, i) => s + Number(i.importe), 0);
+  const ids = [...new Set((items ?? []).map(i => i.apu_id))];
+  const { data: ls } = ids.length ? await sb.from("apu_lines").select("apu_id,cantidad,insumos(clave,descripcion,unidad,precio,tipo)").in("apu_id", ids) : { data: [] as any[] };
+  const ex = new Map<string, any>();
+  for (const it of items ?? []) for (const l of (ls ?? []).filter((x: any) => x.apu_id === it.apu_id)) {
+    const k = l.insumos.clave, c = ex.get(k) ?? { ...l.insumos, cant: 0 }; c.cant += Number(l.cantidad) * Number(it.cantidad); ex.set(k, c); }
+  return (<div className="space-y-6"><h1 className="text-2xl font-bold">{p.nombre}</h1>
+    {canWrite && <form action={agregarConcepto} className="grid sm:grid-cols-4 gap-2 bg-white p-3 border border-line"><input type="hidden" name="project_id" value={id} />
+      <select name="apu_id" className="inp sm:col-span-2" required>{apus?.map(a => <option key={a.id} value={a.id}>{a.clave} — {a.descripcion} ({a.unidad})</option>)}</select>
+      <input name="cantidad" type="number" step="0.0001" min="0" className="inp" placeholder="Cantidad de obra" required /><button className="btn">Agregar concepto</button></form>}
+    <section><h2 className="font-bold mb-2">Conceptos</h2>{!items?.length ? <p>Agrega conceptos desde tus matrices de APU.</p> :
+      <table className="w-full"><thead><tr><th className="th">Concepto</th><th className="th text-right">Cantidad</th><th className="th text-right">P. unitario</th><th className="th text-right">Importe</th><th /></tr></thead>
+        <tbody>{items.map(i => { const a = A.get(i.apu_id); return <tr key={i.id}><td className="td">{a?.clave} {a?.descripcion}</td><td className="td text-right">{i.cantidad} {a?.unidad}</td>
+          <td className="td text-right">{mxn(i.pu)}</td><td className="td text-right">{mxn(i.importe)}</td><td className="td">{canWrite && <DelBtn tabla="budget_items" id={i.id} volver={`/proyectos/${id}`} />}</td></tr>; })}</tbody>
+        <tfoot><tr><td colSpan={3} className="pt-2 font-bold text-right pr-3">Total (sin IVA)</td><td className="pt-2 text-right font-bold text-xl">{mxn(total)}</td></tr></tfoot></table>}</section>
+    {ex.size > 0 && <section><h2 className="font-bold mb-2">Explosión de insumos</h2><table className="w-full"><thead><tr><th className="th">Insumo</th><th className="th">Tipo</th><th className="th text-right">Cantidad total</th><th className="th text-right">Importe</th></tr></thead>
+      <tbody>{[...ex.values()].sort((a, b) => a.tipo.localeCompare(b.tipo)).map(e => <tr key={e.clave}><td className="td">{e.clave} {e.descripcion}</td><td className="td">{TIPOS[e.tipo]}</td>
+        <td className="td text-right">{e.cant.toFixed(3)} {e.unidad}</td><td className="td text-right">{mxn(e.cant * e.precio)}</td></tr>)}</tbody></table></section>}
+    {canWrite && <DelBtn tabla="projects" id={id} volver="/proyectos" />}</div>);
 }
