@@ -1,7 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
-// Middleware mínimo y SIN librerías (no puede fallar en Edge). Solo es una puerta de UX:
-// la autenticación real se valida en el servidor con supabase.auth.getUser() (ver src/lib/org.ts) y con RLS.
+import { SUPABASE_URL, SUPABASE_KEY } from "@/lib/env";
+// Middleware mínimo (sin librerías de Supabase). Es una puerta de UX:
+// la autenticación real se valida en el servidor con getUser() (src/lib/org.ts) y con RLS.
 export function middleware(req: NextRequest) {
+  if (!SUPABASE_URL || !SUPABASE_KEY)
+    return new NextResponse(
+      "Configuración incompleta: faltan NEXT_PUBLIC_SUPABASE_URL y NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (o NEXT_PUBLIC_SUPABASE_ANON_KEY) en Vercel. Agrégalas en Settings → Environment Variables y haz Redeploy.",
+      { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
   const p = req.nextUrl.pathname;
   if (p.startsWith("/login") || p.startsWith("/auth")) return NextResponse.next();
   const hayCookie = req.cookies.getAll().some((c) => /^sb-.+-auth-token/.test(c.name));
