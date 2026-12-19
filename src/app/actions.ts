@@ -49,6 +49,18 @@ export async function borrarInsumo(f: FormData) {
   fail((await sb.from("insumos").delete().eq("id", id)).error);
   revalidatePath("/insumos");
 }
+// No deja borrar una matriz que usan presupuestos: avisa en cuáles
+export async function borrarApu(f: FormData) {
+  const { sb } = await w();
+  const id = z.string().uuid().parse(f.get("id"));
+  const { data: usos } = await sb.from("budget_items").select("projects(nombre)").eq("apu_id", id).limit(50);
+  if (usos?.length) {
+    const nombres = [...new Set(usos.map((u: any) => u.projects?.nombre).filter(Boolean))].slice(0, 10).join(", ");
+    redirect(`/apus/${id}?error=` + encodeURIComponent(`No se puede eliminar: la matriz se usa en los presupuestos ${nombres}. Quítala de esos presupuestos primero.`));
+  }
+  fail((await sb.from("apus").delete().eq("id", id)).error);
+  revalidatePath("/apus"); redirect("/apus");
+}
 export async function actualizarLinea(f: FormData) {
   const { sb } = await w();
   const d = z.object({ id: z.string().uuid(), apu_id: z.string().uuid(), cantidad: num(1e6) }).parse(datos(f));
@@ -104,9 +116,10 @@ export async function agregarLinea(f: FormData) {
 }
 export async function borrar(f: FormData) {
   const { sb } = await w();
-  const d = z.object({ tabla: z.enum(["insumos", "apus", "apu_lines", "projects", "budget_items"]), id: z.string().uuid(), volver: z.string().startsWith("/") }).parse(datos(f));
+  const d = z.object({ tabla: z.enum(["insumos", "apus", "apu_lines", "projects", "budget_items"]), id: z.string().uuid(), volver: z.string().regex(/^\/(?!\/)/) }).parse(datos(f));
   fail((await sb.from(d.tabla).delete().eq("id", d.id)).error);
   revalidatePath(d.volver);
+  redirect(d.volver); // si se borró la página actual (presupuesto), regresa a la lista en vez de un 404
 }
 
 export async function crearProyecto(f: FormData) {
