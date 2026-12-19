@@ -3,6 +3,7 @@ import { ctx } from "@/lib/org";
 import { crearInsumo, editarInsumo } from "../actions";
 import { DelBtn } from "@/components/DelBtn";
 import { mxn, TIPOS } from "@/lib/fmt";
+import { IconCheck, IconEdit, IconPlus, IconX } from "@/components/icons";
 type SP = { q?: string; tipo?: string; editar?: string; error?: string };
 export default async function Insumos({ searchParams }: { searchParams: Promise<SP> }) {
   const { q = "", tipo = "", editar, error } = await searchParams;
@@ -23,7 +24,7 @@ export default async function Insumos({ searchParams }: { searchParams: Promise<
       <input name="clave" className="inp" placeholder="Clave" required /><input name="descripcion" className="inp sm:col-span-2" placeholder="Descripción" required />
       <input name="unidad" className="inp" placeholder="Unidad (m3, kg, jor)" required />
       <input name="precio" type="number" step="0.0001" min="0" className="inp" placeholder="Precio" required />
-      <button className="btn sm:col-span-6">Agregar insumo</button></form>}
+      <button className="btn sm:col-span-6 inline-flex items-center justify-center gap-1.5"><IconPlus />Agregar insumo</button></form>}
     <form className="flex flex-wrap gap-2 items-center" role="search">
       <input name="q" defaultValue={q} className="inp max-w-xs" placeholder="Buscar por clave o descripción" aria-label="Buscar insumo" />
       <select name="tipo" defaultValue={tipo} className="inp max-w-[12rem]" aria-label="Filtrar por tipo"><option value="">Todos los tipos</option>
@@ -41,9 +42,9 @@ export default async function Insumos({ searchParams }: { searchParams: Promise<
           <td className="td"><input form="editar-insumo" name="unidad" defaultValue={i.unidad} className="inp w-20" required maxLength={20} aria-label="Unidad" /></td>
           <td className="td"><input form="editar-insumo" name="precio" type="number" step="0.0001" min="0" defaultValue={i.precio} className="inp w-28 text-right" required aria-label="Precio" /></td>
           <td className="td whitespace-nowrap"><form id="editar-insumo" action={editarInsumo} className="inline"><input type="hidden" name="id" value={i.id} /><input type="hidden" name="volver" value={`${aqui}#i-${i.id}`} />
-            <button className="btn">Guardar</button></form> <Link href={`${aqui}#i-${i.id}`} className="underline text-sm ml-2">Cancelar</Link></td>
+            <button className="icon-btn bg-ink text-white hover:bg-black" title="Guardar cambios" aria-label="Guardar cambios"><IconCheck /></button></form><Link href={`${aqui}#i-${i.id}`} className="icon-btn ml-1" title="Cancelar" aria-label="Cancelar"><IconX /></Link></td>
         </tr> :
         <tr key={i.id} id={`i-${i.id}`}><td className="td">{i.clave}</td><td className="td">{i.descripcion}</td><td className="td">{TIPOS[i.tipo]}</td><td className="td">{i.unidad}</td>
           <td className="td text-right">{mxn(i.precio)}</td>
-          <td className="td">{canWrite && <div className="flex gap-3"><Link href={conEditar(i.id)} className="underline text-sm">Editar</Link><DelBtn tabla="insumos" id={i.id} volver="/insumos" /></div>}</td></tr>)}</tbody></table>}</div>);
+          <td className="td">{canWrite && <div className="flex gap-1"><Link href={conEditar(i.id)} className="icon-btn" title="Editar" aria-label={`Editar ${i.clave}`}><IconEdit /></Link><DelBtn tabla="insumos" id={i.id} volver="/insumos" que={`el insumo ${i.clave}`} /></div>}</td></tr>)}</tbody></table>}</div>);
 }

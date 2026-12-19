@@ -4,6 +4,7 @@ import { ctx } from "@/lib/org";
 import { mxn } from "@/lib/fmt";
 import { actualizarConcepto, agregarConcepto } from "../../actions";
 import { DelBtn } from "@/components/DelBtn";
+import { IconCheck, IconPlus } from "@/components/icons";
 
 export default async function ProyectoDetalle({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -30,7 +31,7 @@ export default async function ProyectoDetalle({ params }: { params: Promise<{ id
         {apus?.map(a => <option key={a.id} value={a.id}>{a.clave} — {a.descripcion} ({a.unidad})</option>)}
       </select>
       <input name="cantidad" type="number" step="0.0001" min="0" className="inp" placeholder="Cantidad" required />
-      <button className="btn" disabled={!apus?.length}>Agregar concepto</button>
+      <button className="btn inline-flex items-center justify-center gap-1.5" disabled={!apus?.length}><IconPlus />Agregar concepto</button>
     </form>}
     {!items?.length ? <p>Este presupuesto aún no tiene conceptos. Agrega una matriz de APU para comenzar.</p> :
       <div className="overflow-x-auto"><table className="w-full"><thead><tr>
@@ -45,12 +46,12 @@ export default async function ProyectoDetalle({ params }: { params: Promise<{ id
           <td className="td text-right">{canWrite ?
             <form action={actualizarConcepto} className="flex items-center justify-end gap-1"><input type="hidden" name="id" value={item.id} /><input type="hidden" name="project_id" value={id} />
               <input name="cantidad" type="number" step="0.0001" min="0" defaultValue={item.cantidad} className="inp w-28 text-right" required aria-label={`Cantidad de ${apu?.clave ?? "concepto"}`} />
-              <button className="btn2 text-sm">Guardar</button></form>
+              <button className="icon-btn" title="Guardar cantidad" aria-label={`Guardar cantidad de ${apu?.clave ?? "concepto"}`}><IconCheck /></button></form>
             : item.cantidad}</td><td className="td text-right">{mxn(pu)}</td>
           <td className="td text-right">{mxn(Number(item.cantidad) * pu)}</td>
-          <td className="td">{canWrite && <DelBtn tabla="budget_items" id={item.id} volver={`/proyectos/${id}`} />}</td>
+          <td className="td">{canWrite && <DelBtn tabla="budget_items" id={item.id} volver={`/proyectos/${id}`} que={`el concepto ${apu?.clave ?? ""} del presupuesto`} />}</td>
         </tr>;
       })}</tbody><tfoot><tr><td className="pt-3 font-bold" colSpan={5}>Total del presupuesto</td><td className="pt-3 text-right font-bold">{mxn(total)}</td><td /></tr></tfoot></table></div>}
-    {canWrite && <div className="pt-2"><DelBtn tabla="projects" id={id} volver="/proyectos" /></div>}
+    {canWrite && <div className="pt-2"><DelBtn tabla="projects" id={id} volver="/proyectos" texto="Eliminar presupuesto" que="este presupuesto" /></div>}
   </div>;
 }
