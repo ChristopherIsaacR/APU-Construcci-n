@@ -22,10 +22,62 @@ export async function salir() { const { sb } = await ctx(); await sb.auth.signOu
 
 export async function crearInsumo(f: FormData) {
   const { sb, org } = await w();
-  const d = z.object({ tipo: z.enum(["material", "mano_obra", "maquinaria", "herramienta", "subcontrato"]), clave: txt(40), descripcion: txt(), unidad: txt(20), precio: num() })
-    .parse(datos(f));
-  fail((await sb.from("insumos").insert({ ...d, org_id: org })).error);
+  const d = insumoSchema.parse(datos(f));
+  const { error } = await sb.from("insumos").insert({ ...d, org_id: org });
+  if (error) redirect("/insumos?error=" + encodeURIComponent(msg(error.message)));
   revalidatePath("/insumos");
+}
+const insumoSchema = z.object({ tipo: z.enum(["material", "mano_obra", "maquinaria", "herramienta", "subcontrato"]), clave: txt(40), descripcion: txt(), unidad: txt(20), precio: num() });
+const msg = (m: string) => m.includes("duplicate key") ? "Ya existe otro registro con esa clave" : m;
+export async function editarInsumo(f: FormData) {
+  const { sb } = await w();
+  const { id, volver, ...d } = insumoSchema.extend({ id: z.string().uuid(), volver: z.string().startsWith("/insumos") }).parse(datos(f));
+  const { error } = await sb.from("insumos").update(d).eq("id", id);
+  if (error) redirect(`/insumos?editar=${id}&error=` + encodeURIComponent(msg(error.message)));
+  revalidatePath("/insumos"); revalidatePath("/apus", "layout"); revalidatePath("/proyectos", "layout");
+  redirect(volver);
+}
+// No deja borrar un insumo que usan matrices: avisa en cuáles
+export async function borrarInsumo(f: FormData) {
+  const { sb } = await w();
+  const id = z.string().uuid().parse(f.get("id"));
+  const { data: usos } = await sb.from("apu_lines").select("apus(clave)").eq("insumo_id", id).limit(20);
+  if (usos?.length) {
+    const claves = [...new Set(usos.map((u: any) => u.apus?.clave).filter(Boolean))].join(", ");
+    redirect("/insumos?error=" + encodeURIComponent(`No se puede eliminar: el insumo se usa en las matrices ${claves}. Quítalo de esas matrices primero.`));
+  }
+  fail((await sb.from("insumos").delete().eq("id", id)).error);
+  revalidatePath("/insumos");
+}
+export async function actualizarLinea(f: FormData) {
+  const { sb } = await w();
+  const d = z.object({ id: z.string().uuid(), apu_id: z.string().uuid(), cantidad: num(1e6) }).parse(datos(f));
+  fail((await sb.from("apu_lines").update({ cantidad: d.cantidad }).eq("id", d.id)).error);
+  revalidatePath(`/apus/${d.apu_id}`);
+}
+export async function actualizarConcepto(f: FormData) {
+  const { sb } = await w();
+  const d = z.object({ id: z.string().uuid(), project_id: z.string().uuid(), cantidad: num(1e9) }).parse(datos(f));
+  fail((await sb.from("budget_items").update({ cantidad: d.cantidad }).eq("id", d.id)).error);
+  revalidatePath(`/proyectos/${d.project_id}`);
+}
+export async function duplicarApu(f: FormData) {
+  const { sb, org } = await w();
+  const id = z.string().uuid().parse(f.get("id"));
+  const { data: a, error } = await sb.from("apus").select("clave,descripcion,unidad,indirecto_pct,financiamiento_pct,utilidad_pct,cargos_pct").eq("id", id).single();
+  fail(error);
+  // Busca una clave libre: CLAVE-COPIA, CLAVE-COPIA2, ...
+  const { data: usadas } = await sb.from("apus").select("clave").eq("org_id", org).like("clave", `${a!.clave}-COPIA%`);
+  const set = new Set(usadas?.map(u => u.clave));
+  let clave = `${a!.clave}-COPIA`; for (let n = 2; set.has(clave); n++) clave = `${a!.clave}-COPIA${n}`;
+  const { data: nuevo, error: e2 } = await sb.from("apus").insert({ ...a!, clave: clave.slice(0, 40), descripcion: `${a!.descripcion} (copia)`.slice(0, 300), org_id: org }).select("id").single();
+  fail(e2);
+  const { data: lines } = await sb.from("apu_lines").select("insumo_id,cantidad").eq("apu_id", id);
+  if (lines?.length) {
+    const { error: e3 } = await sb.from("apu_lines").insert(lines.map(l => ({ ...l, apu_id: nuevo!.id, org_id: org })));
+    if (e3) { await sb.from("apus").delete().eq("id", nuevo!.id); fail(e3); }
+  }
+  revalidatePath("/apus"); redirect(`/apus/${nuevo!.id}`);
 }
 export async function crearApu(f: FormData) {
   const { sb, org } = await w();
@@ -42,8 +94,12 @@ export async function actualizarPct(f: FormData) {
 }
 export async function agregarLinea(f: FormData) {
   const { sb, org } = await w();
-  const d = z.object({ apu_id: z.string().uuid(), insumo_id: z.string().uuid(), cantidad: num(1e6) }).parse(datos(f));
-  fail((await sb.from("apu_lines").insert({ ...d, org_id: org })).error);
+  // El buscador manda el texto "CLAVE — descripción (unidad)"; se toma la clave
+  const { insumo, ...d } = z.object({ apu_id: z.string().uuid(), insumo: txt(400), cantidad: num(1e6) }).parse(datos(f));
+  const clave = insumo.split(" — ")[0].trim();
+  const { data: i } = await sb.from("insumos").select("id").eq("org_id", org).eq("clave", clave).maybeSingle();
+  if (!i) redirect(`/apus/${d.apu_id}?error=` + encodeURIComponent(`No existe un insumo con la clave "${clave.slice(0, 40)}". Elígelo de la lista.`));
+  fail((await sb.from("apu_lines").insert({ ...d, insumo_id: i.id, org_id: org })).error);
   revalidatePath(`/apus/${d.apu_id}`);
 }
 export async function borrar(f: FormData) {

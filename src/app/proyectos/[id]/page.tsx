@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ctx } from "@/lib/org";
 import { mxn } from "@/lib/fmt";
-import { agregarConcepto } from "../../actions";
+import { actualizarConcepto, agregarConcepto } from "../../actions";
 import { DelBtn } from "@/components/DelBtn";
 
 export default async function ProyectoDetalle({ params }: { params: Promise<{ id: string }> }) {
@@ -42,7 +42,11 @@ export default async function ProyectoDetalle({ params }: { params: Promise<{ id
         return <tr key={item.id}>
           <td className="td"><Link className="underline" href={`/apus/${item.apu_id}`}>{apu?.clave ?? "APU"}</Link></td>
           <td className="td">{apu?.descripcion ?? "Matriz no disponible"}</td><td className="td">{apu?.unidad ?? "—"}</td>
-          <td className="td text-right">{item.cantidad}</td><td className="td text-right">{mxn(pu)}</td>
+          <td className="td text-right">{canWrite ?
+            <form action={actualizarConcepto} className="flex items-center justify-end gap-1"><input type="hidden" name="id" value={item.id} /><input type="hidden" name="project_id" value={id} />
+              <input name="cantidad" type="number" step="0.0001" min="0" defaultValue={item.cantidad} className="inp w-28 text-right" required aria-label={`Cantidad de ${apu?.clave ?? "concepto"}`} />
+              <button className="btn2 text-sm">Guardar</button></form>
+            : item.cantidad}</td><td className="td text-right">{mxn(pu)}</td>
           <td className="td text-right">{mxn(Number(item.cantidad) * pu)}</td>
           <td className="td">{canWrite && <DelBtn tabla="budget_items" id={item.id} volver={`/proyectos/${id}`} />}</td>
         </tr>;

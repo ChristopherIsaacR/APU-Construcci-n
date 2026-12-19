@@ -1,19 +1,49 @@
+import Link from "next/link";
 import { ctx } from "@/lib/org";
-import { crearInsumo } from "../actions";
+import { crearInsumo, editarInsumo } from "../actions";
 import { DelBtn } from "@/components/DelBtn";
 import { mxn, TIPOS } from "@/lib/fmt";
-export default async function Insumos() {
+type SP = { q?: string; tipo?: string; editar?: string; error?: string };
+export default async function Insumos({ searchParams }: { searchParams: Promise<SP> }) {
+  const { q = "", tipo = "", editar, error } = await searchParams;
   const { sb, canWrite } = await ctx();
-  const { data } = await sb.from("insumos").select("*").order("tipo").order("clave").limit(1000);
+  let query = sb.from("insumos").select("*").order("tipo").order("clave").limit(1000);
+  // Quita caracteres que rompen el filtro de PostgREST
+  const busca = q.replace(/[,()*%\\]/g, " ").trim().slice(0, 100);
+  if (busca) query = query.or(`clave.ilike.%${busca}%,descripcion.ilike.%${busca}%`);
+  if (tipo in TIPOS) query = query.eq("tipo", tipo);
+  const { data } = await query;
+  const filtros = new URLSearchParams({ ...(q && { q }), ...(tipo && { tipo }) }).toString();
+  const aqui = "/insumos" + (filtros ? `?${filtros}` : "");
+  const conEditar = (id: string) => `/insumos?${new URLSearchParams({ ...(q && { q }), ...(tipo && { tipo }), editar: id })}#i-${id}`;
   return (<div className="space-y-5"><h1 className="text-2xl font-bold">Catálogo de insumos</h1>
+    {error && <p role="alert" className="border-l-4 border-red-700 bg-white p-2 text-red-800">{error.slice(0, 300)}</p>}
     {canWrite && <form action={crearInsumo} className="grid sm:grid-cols-6 gap-2 bg-white p-3 border border-line">
       <select name="tipo" className="inp">{Object.entries(TIPOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
       <input name="clave" className="inp" placeholder="Clave" required /><input name="descripcion" className="inp sm:col-span-2" placeholder="Descripción" required />
       <input name="unidad" className="inp" placeholder="Unidad (m3, kg, jor)" required />
       <input name="precio" type="number" step="0.0001" min="0" className="inp" placeholder="Precio" required />
       <button className="btn sm:col-span-6">Agregar insumo</button></form>}
-    {!data?.length ? <p>Aún no hay insumos. Agrega el primero con el formulario.</p> :
+    <form className="flex flex-wrap gap-2 items-center" role="search">
+      <input name="q" defaultValue={q} className="inp max-w-xs" placeholder="Buscar por clave o descripción" aria-label="Buscar insumo" />
+      <select name="tipo" defaultValue={tipo} className="inp max-w-[12rem]" aria-label="Filtrar por tipo"><option value="">Todos los tipos</option>
+        {Object.entries(TIPOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+      <button className="btn2">Buscar</button>
+      {(q || tipo) && <Link href="/insumos" className="underline text-sm">Quitar filtros</Link>}
+      <span className="text-sm text-slate-600">{data?.length ?? 0} insumos</span></form>
+    {!data?.length ? <p>{q || tipo ? "Ningún insumo coincide con la búsqueda." : "Aún no hay insumos. Agrega el primero con el formulario."}</p> :
     <table className="w-full"><thead><tr><th className="th">Clave</th><th className="th">Descripción</th><th className="th">Tipo</th><th className="th">Unidad</th><th className="th text-right">Precio</th><th /></tr></thead>
-      <tbody>{data.map(i => <tr key={i.id}><td className="td">{i.clave}</td><td className="td">{i.descripcion}</td><td className="td">{TIPOS[i.tipo]}</td><td className="td">{i.unidad}</td>
-        <td className="td text-right">{mxn(i.precio)}</td><td className="td">{canWrite && <DelBtn tabla="insumos" id={i.id} volver="/insumos" />}</td></tr>)}</tbody></table>}</div>);
+      <tbody>{data.map(i => canWrite && editar === i.id ?
+        <tr key={i.id} id={`i-${i.id}`} className="bg-white">
+          <td className="td"><input form="editar-insumo" name="clave" defaultValue={i.clave} className="inp" required maxLength={40} aria-label="Clave" /></td>
+          <td className="td"><input form="editar-insumo" name="descripcion" defaultValue={i.descripcion} className="inp" required maxLength={300} aria-label="Descripción" /></td>
+          <td className="td"><select form="editar-insumo" name="tipo" defaultValue={i.tipo} className="inp" aria-label="Tipo">{Object.entries(TIPOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></td>
+          <td className="td"><input form="editar-insumo" name="unidad" defaultValue={i.unidad} className="inp w-20" required maxLength={20} aria-label="Unidad" /></td>
+          <td className="td"><input form="editar-insumo" name="precio" type="number" step="0.0001" min="0" defaultValue={i.precio} className="inp w-28 text-right" required aria-label="Precio" /></td>
+          <td className="td whitespace-nowrap"><form id="editar-insumo" action={editarInsumo} className="inline"><input type="hidden" name="id" value={i.id} /><input type="hidden" name="volver" value={`${aqui}#i-${i.id}`} />
+            <button className="btn">Guardar</button></form> <Link href={`${aqui}#i-${i.id}`} className="underline text-sm ml-2">Cancelar</Link></td>
+        </tr> :
+        <tr key={i.id} id={`i-${i.id}`}><td className="td">{i.clave}</td><td className="td">{i.descripcion}</td><td className="td">{TIPOS[i.tipo]}</td><td className="td">{i.unidad}</td>
+          <td className="td text-right">{mxn(i.precio)}</td>
+          <td className="td">{canWrite && <div className="flex gap-3"><Link href={conEditar(i.id)} className="underline text-sm">Editar</Link><DelBtn tabla="insumos" id={i.id} volver="/insumos" /></div>}</td></tr>)}</tbody></table>}</div>);
 }
