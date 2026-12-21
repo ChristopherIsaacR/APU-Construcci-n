@@ -10,3 +10,13 @@ td,th{font-variant-numeric:tabular-nums}
 .icon-btn{@apply inline-flex items-center justify-center rounded-sm p-1.5 text-slate-700 hover:bg-paper focus-visible:outline-2 focus-visible:outline-hard}
 .btn-danger{@apply inline-flex items-center gap-1.5 bg-red-700 text-white px-3 py-1.5 rounded-sm font-medium hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-hard}
 .dlg{@apply rounded-md border border-line shadow-xl p-0 backdrop:bg-black/40}}
+/* Impresión / PDF: solo se imprime la hoja, sin el menú de la app */
+@page{size:letter;margin:12mm 11mm}
+@media print{
+  header,.no-print{display:none!important}
+  body{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  main{max-width:none!important;padding:0!important}
+  .hoja{border:0!important;box-shadow:none!important;padding:0!important;margin:0!important;max-width:none!important}
+  thead{display:table-header-group}
+  tr,.sin-corte{break-inside:avoid}
+}

@@ -13,7 +13,7 @@ export default async function Root({ children }: { children: React.ReactNode }) 
       <Link href="/" className="shrink-0" aria-label="Inicio">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/logo-rocal-header.png" alt="Rocal Consultoría y Construcciones" width={150} height={44} className="h-11 w-auto" /></Link>
-      {user && <><Link href="/insumos">Insumos</Link><Link href="/apus">Matrices de APU</Link><Link href="/proyectos">Presupuestos</Link>
+      {user && <><Link href="/insumos">Insumos</Link><Link href="/apus">Matrices de APU</Link><Link href="/proyectos">Presupuestos</Link><Link href="/importar">Importar</Link>
         <form action={salir} className="ml-auto"><button className="underline">Salir</button></form></>}
     </nav></header>
     <main className="max-w-5xl mx-auto p-4">{children}</main></body></html>);

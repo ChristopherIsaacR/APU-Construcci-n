@@ -1,0 +1,8 @@
+﻿matriz_clave,matriz_descripcion,matriz_unidad,matriz_tipo,clave,cantidad
+BAS-100,Mortero cemento-arena 1:4,m3,Básico,MAT-100,7.5
+BAS-100,Mortero cemento-arena 1:4,m3,Básico,MAT-101,1.05
+CUA-100,Cuadrilla oficial + peón,jor,Cuadrilla,MO-100,1
+CUA-100,Cuadrilla oficial + peón,jor,Cuadrilla,MO-101,1
+MUR-100,Muro de block 15 cm asentado con mortero 1:4,m2,Concepto,MAT-015,12.5
+MUR-100,Muro de block 15 cm asentado con mortero 1:4,m2,Concepto,BAS-100,0.015
+MUR-100,Muro de block 15 cm asentado con mortero 1:4,m2,Concepto,CUA-100,0.1

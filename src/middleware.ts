@@ -13,4 +13,5 @@ export function middleware(req: NextRequest) {
   if (!hayCookie) return NextResponse.redirect(new URL("/login", req.url));
   return NextResponse.next();
 }
-export const config = { matcher: ["/((?!_next|icons|manifest.webmanifest|sw.js|favicon.ico).*)"] };
+// Deja pasar sin sesión los archivos públicos (logo, íconos, imágenes), para que se vean también en el login
+export const config = { matcher: ["/((?!_next|icons|manifest.webmanifest|sw.js|favicon.ico|.*\\.(?:png|jpg|jpeg|svg|webp|ico)$).*)"] };

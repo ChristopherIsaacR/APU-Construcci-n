@@ -8,3 +8,6 @@ export const IconX = (p: P) => <svg {...base} {...p}><path d="M18 6 6 18M6 6l12 
 export const IconCopy = (p: P) => <svg {...base} {...p}><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" /></svg>;
 export const IconPlus = (p: P) => <svg {...base} {...p}><path d="M12 5v14M5 12h14" /></svg>;
 export const IconAlert = (p: P) => <svg {...base} {...p}><path d="M12 9v4M12 17h.01" /><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" /></svg>;
+export const IconUp = (p: P) => <svg {...base} {...p}><path d="m18 15-6-6-6 6" /></svg>;
+export const IconDown = (p: P) => <svg {...base} {...p}><path d="m6 9 6 6 6-6" /></svg>;
+export const IconPrint = (p: P) => <svg {...base} {...p}><path d="M6 9V2h12v7" /><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><path d="M6 14h12v8H6z" /></svg>;

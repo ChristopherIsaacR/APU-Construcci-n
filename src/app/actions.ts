@@ -27,11 +27,13 @@ export async function crearInsumo(f: FormData) {
   if (error) redirect("/insumos?error=" + encodeURIComponent(msg(error.message)));
   revalidatePath("/insumos");
 }
-const insumoSchema = z.object({ tipo: z.enum(["material", "mano_obra", "maquinaria", "herramienta", "subcontrato"]), clave: txt(40), descripcion: txt(), unidad: txt(20), precio: num() });
+const insumoSchema = z.object({ tipo: z.enum(["material", "mano_obra", "maquinaria", "herramienta", "subcontrato"]), clave: txt(40), descripcion: txt(), unidad: txt(20), precio: num(),
+  fsr: z.preprocess(v => v === "" || v == null ? 1 : v, z.coerce.number().min(1).max(5)) })
+  .transform(d => ({ ...d, fsr: d.tipo === "mano_obra" ? d.fsr : 1 }));  // el FSR solo aplica a mano de obra
 const msg = (m: string) => m.includes("duplicate key") ? "Ya existe otro registro con esa clave" : m;
 export async function editarInsumo(f: FormData) {
   const { sb } = await w();
-  const { id, volver, ...d } = insumoSchema.extend({ id: z.string().uuid(), volver: z.string().startsWith("/insumos") }).parse(datos(f));
+  const { id, volver, ...d } = insumoSchema.and(z.object({ id: z.string().uuid(), volver: z.string().startsWith("/insumos") })).parse(datos(f));
   const { error } = await sb.from("insumos").update(d).eq("id", id);
   if (error) redirect(`/insumos?editar=${id}&error=` + encodeURIComponent(msg(error.message)));
   revalidatePath("/insumos"); revalidatePath("/apus", "layout"); revalidatePath("/proyectos", "layout");
@@ -41,9 +43,9 @@ export async function editarInsumo(f: FormData) {
 export async function borrarInsumo(f: FormData) {
   const { sb } = await w();
   const id = z.string().uuid().parse(f.get("id"));
-  const { data: usos } = await sb.from("apu_lines").select("apus(clave)").eq("insumo_id", id).limit(20);
+  const { data: usos } = await sb.from("apu_lines").select("apu:apus!apu_lines_apu_id_org_id_fkey(clave)").eq("insumo_id", id).limit(20);
   if (usos?.length) {
-    const claves = [...new Set(usos.map((u: any) => u.apus?.clave).filter(Boolean))].join(", ");
+    const claves = [...new Set(usos.map((u: any) => u.apu?.clave).filter(Boolean))].join(", ");
     redirect("/insumos?error=" + encodeURIComponent(`No se puede eliminar: el insumo se usa en las matrices ${claves}. Quítalo de esas matrices primero.`));
   }
   fail((await sb.from("insumos").delete().eq("id", id)).error);
@@ -53,6 +55,11 @@ export async function borrarInsumo(f: FormData) {
 export async function borrarApu(f: FormData) {
   const { sb } = await w();
   const id = z.string().uuid().parse(f.get("id"));
+  const { data: enMatrices } = await sb.from("apu_lines").select("apu:apus!apu_lines_apu_id_org_id_fkey(clave)").eq("sub_apu_id", id).limit(20);
+  if (enMatrices?.length) {
+    const claves = [...new Set(enMatrices.map((u: any) => u.apu?.clave).filter(Boolean))].join(", ");
+    redirect(`/apus/${id}?error=` + encodeURIComponent(`No se puede eliminar: se usa dentro de las matrices ${claves}. Quítala de esas matrices primero.`));
+  }
   const { data: usos } = await sb.from("budget_items").select("projects(nombre)").eq("apu_id", id).limit(50);
   if (usos?.length) {
     const nombres = [...new Set(usos.map((u: any) => u.projects?.nombre).filter(Boolean))].slice(0, 10).join(", ");
@@ -67,16 +74,25 @@ export async function actualizarLinea(f: FormData) {
   fail((await sb.from("apu_lines").update({ cantidad: d.cantidad }).eq("id", d.id)).error);
   revalidatePath(`/apus/${d.apu_id}`);
 }
+// "" o ausente = sin partida. La partida debe ser del mismo presupuesto.
+const partidaId = z.preprocess(v => (v === "" || v == null ? null : v), z.string().uuid().nullable());
+async function validarPartida(sb: Awaited<ReturnType<typeof w>>["sb"], partida: string | null, proyecto: string) {
+  if (!partida) return;
+  const { data } = await sb.from("partidas").select("id").eq("id", partida).eq("project_id", proyecto).maybeSingle();
+  if (!data) throw new Error("La partida no pertenece a este presupuesto");
+}
 export async function actualizarConcepto(f: FormData) {
   const { sb } = await w();
-  const d = z.object({ id: z.string().uuid(), project_id: z.string().uuid(), cantidad: num(1e9) }).parse(datos(f));
-  fail((await sb.from("budget_items").update({ cantidad: d.cantidad }).eq("id", d.id)).error);
+  const d = z.object({ id: z.string().uuid(), project_id: z.string().uuid(), cantidad: num(1e9), partida_id: partidaId.optional() }).parse(datos(f));
+  if (d.partida_id !== undefined) await validarPartida(sb, d.partida_id, d.project_id);
+  fail((await sb.from("budget_items").update({ cantidad: d.cantidad, ...(d.partida_id !== undefined && { partida_id: d.partida_id }) })
+    .eq("id", d.id).eq("project_id", d.project_id)).error);
   revalidatePath(`/proyectos/${d.project_id}`);
 }
 export async function duplicarApu(f: FormData) {
   const { sb, org } = await w();
   const id = z.string().uuid().parse(f.get("id"));
-  const { data: a, error } = await sb.from("apus").select("clave,descripcion,unidad,indirecto_pct,financiamiento_pct,utilidad_pct,cargos_pct").eq("id", id).single();
+  const { data: a, error } = await sb.from("apus").select("clave,descripcion,unidad,tipo,indirecto_pct,financiamiento_pct,utilidad_pct,cargos_pct,herramienta_pct,seguridad_pct").eq("id", id).single();
   fail(error);
   // Busca una clave libre: CLAVE-COPIA, CLAVE-COPIA2, ...
   const { data: usadas } = await sb.from("apus").select("clave").eq("org_id", org).like("clave", `${a!.clave}-COPIA%`);
@@ -84,7 +100,7 @@ export async function duplicarApu(f: FormData) {
   let clave = `${a!.clave}-COPIA`; for (let n = 2; set.has(clave); n++) clave = `${a!.clave}-COPIA${n}`;
   const { data: nuevo, error: e2 } = await sb.from("apus").insert({ ...a!, clave: clave.slice(0, 40), descripcion: `${a!.descripcion} (copia)`.slice(0, 300), org_id: org }).select("id").single();
   fail(e2);
-  const { data: lines } = await sb.from("apu_lines").select("insumo_id,cantidad").eq("apu_id", id);
+  const { data: lines } = await sb.from("apu_lines").select("insumo_id,sub_apu_id,cantidad").eq("apu_id", id);
   if (lines?.length) {
     const { error: e3 } = await sb.from("apu_lines").insert(lines.map(l => ({ ...l, apu_id: nuevo!.id, org_id: org })));
     if (e3) { await sb.from("apus").delete().eq("id", nuevo!.id); fail(e3); }
@@ -93,13 +109,36 @@ export async function duplicarApu(f: FormData) {
 }
 export async function crearApu(f: FormData) {
   const { sb, org } = await w();
-  const d = z.object({ clave: txt(40), descripcion: txt(), unidad: txt(20) }).parse(datos(f));
+  const d = z.object({ clave: txt(40), descripcion: txt(), unidad: txt(20), tipo: z.enum(["concepto", "basico", "cuadrilla"]).default("concepto") }).parse(datos(f));
   const { data, error } = await sb.from("apus").insert({ ...d, org_id: org }).select("id").single();
-  fail(error); redirect(`/apus/${data!.id}`);
+  if (error) redirect("/apus?error=" + encodeURIComponent(msg(error.message)));
+  redirect(`/apus/${data!.id}`);
+}
+// Edita clave, descripción, unidad y tipo. No deja cambiar el tipo si rompería su uso actual.
+export async function editarApu(f: FormData) {
+  const { sb } = await w();
+  const { id, ...d } = z.object({ id: z.string().uuid(), clave: txt(40), descripcion: txt(), unidad: txt(20), tipo: z.enum(["concepto", "basico", "cuadrilla"]) }).parse(datos(f));
+  const volver = (m: string) => redirect(`/apus/${id}?editar=1&error=` + encodeURIComponent(m));
+  const { data: antes } = await sb.from("apus").select("tipo").eq("id", id).single();
+  if (antes && antes.tipo !== d.tipo) {
+    if (antes.tipo === "concepto") {        // un concepto en presupuestos no puede volverse básico/cuadrilla
+      const { data: usos } = await sb.from("budget_items").select("projects(nombre)").eq("apu_id", id).limit(20);
+      if (usos?.length) volver(`No se puede cambiar el tipo: se usa como concepto en los presupuestos ${[...new Set(usos.map((u: any) => u.projects?.nombre).filter(Boolean))].join(", ")}.`);
+    }
+    if (antes.tipo !== "concepto") {        // un básico/cuadrilla usado dentro de otras matrices no puede volverse concepto
+      const { data: usos } = await sb.from("apu_lines").select("apu:apus!apu_lines_apu_id_org_id_fkey(clave)").eq("sub_apu_id", id).limit(20);
+      if (usos?.length && d.tipo === "concepto") volver(`No se puede cambiar a concepto: se usa dentro de las matrices ${[...new Set(usos.map((u: any) => u.apu?.clave).filter(Boolean))].join(", ")}.`);
+    }
+  }
+  // En una cuadrilla no se cobran herramienta ni seguridad (se cobran en la matriz que la usa)
+  const { error } = await sb.from("apus").update(d.tipo === "cuadrilla" ? { ...d, herramienta_pct: 0, seguridad_pct: 0 } : d).eq("id", id);
+  if (error) volver(msg(error.message));
+  revalidatePath("/apus", "layout"); revalidatePath("/proyectos", "layout");
+  redirect(`/apus/${id}`);
 }
 export async function actualizarPct(f: FormData) {
   const { sb } = await w();
-  const p = z.object({ id: z.string().uuid(), indirecto_pct: num(100), financiamiento_pct: num(100), utilidad_pct: num(100), cargos_pct: num(100) }).parse(datos(f));
+  const p = z.object({ id: z.string().uuid(), indirecto_pct: num(100), financiamiento_pct: num(100), utilidad_pct: num(100), cargos_pct: num(100), herramienta_pct: num(100), seguridad_pct: num(100) }).partial({ indirecto_pct: true, financiamiento_pct: true, utilidad_pct: true, cargos_pct: true }).parse(datos(f));
   const { id, ...rest } = p;
   fail((await sb.from("apus").update(rest).eq("id", id)).error);
   revalidatePath(`/apus/${id}`);
@@ -107,16 +146,21 @@ export async function actualizarPct(f: FormData) {
 export async function agregarLinea(f: FormData) {
   const { sb, org } = await w();
   // El buscador manda el texto "CLAVE — descripción (unidad)"; se toma la clave
+  // Las matrices básicas y cuadrillas terminan en " · Básico" / " · Cuadrilla"
   const { insumo, ...d } = z.object({ apu_id: z.string().uuid(), insumo: txt(400), cantidad: num(1e6) }).parse(datos(f));
   const clave = insumo.split(" — ")[0].trim();
-  const { data: i } = await sb.from("insumos").select("id").eq("org_id", org).eq("clave", clave).maybeSingle();
-  if (!i) redirect(`/apus/${d.apu_id}?error=` + encodeURIComponent(`No existe un insumo con la clave "${clave.slice(0, 40)}". Elígelo de la lista.`));
-  fail((await sb.from("apu_lines").insert({ ...d, insumo_id: i.id, org_id: org })).error);
+  const esMatriz = / · (Básico|Cuadrilla)$/.test(insumo);
+  const { data: r } = esMatriz
+    ? await sb.from("apus").select("id").eq("org_id", org).eq("clave", clave).in("tipo", ["basico", "cuadrilla"]).maybeSingle()
+    : await sb.from("insumos").select("id").eq("org_id", org).eq("clave", clave).maybeSingle();
+  if (!r) redirect(`/apus/${d.apu_id}?error=` + encodeURIComponent(`No existe ${esMatriz ? "una matriz básica o cuadrilla" : "un insumo"} con la clave "${clave.slice(0, 40)}". Elígelo de la lista.`));
+  const { error } = await sb.from("apu_lines").insert({ ...d, ...(esMatriz ? { sub_apu_id: r.id } : { insumo_id: r.id }), org_id: org });
+  if (error) redirect(`/apus/${d.apu_id}?error=` + encodeURIComponent(error.message));
   revalidatePath(`/apus/${d.apu_id}`);
 }
 export async function borrar(f: FormData) {
   const { sb } = await w();
-  const d = z.object({ tabla: z.enum(["insumos", "apus", "apu_lines", "projects", "budget_items"]), id: z.string().uuid(), volver: z.string().regex(/^\/(?!\/)/) }).parse(datos(f));
+  const d = z.object({ tabla: z.enum(["insumos", "apus", "apu_lines", "projects", "budget_items", "partidas"]), id: z.string().uuid(), volver: z.string().regex(/^\/(?!\/)/) }).parse(datos(f));
   fail((await sb.from(d.tabla).delete().eq("id", d.id)).error);
   revalidatePath(d.volver);
   redirect(d.volver); // si se borró la página actual (presupuesto), regresa a la lista en vez de un 404
@@ -130,7 +174,281 @@ export async function crearProyecto(f: FormData) {
 }
 export async function agregarConcepto(f: FormData) {
   const { sb, org } = await w();
-  const d = z.object({ project_id: z.string().uuid(), apu_id: z.string().uuid(), cantidad: num(1e9) }).parse(datos(f));
-  fail((await sb.from("budget_items").insert({ ...d, org_id: org })).error);
+  const d = z.object({ project_id: z.string().uuid(), apu_id: z.string().uuid(), cantidad: num(1e9), partida_id: partidaId.optional() }).parse(datos(f));
+  await validarPartida(sb, d.partida_id ?? null, d.project_id);
+  fail((await sb.from("budget_items").insert({ ...d, partida_id: d.partida_id ?? null, org_id: org })).error);
   revalidatePath(`/proyectos/${d.project_id}`);
+}
+// Datos del encabezado del presupuesto
+const opcional = (max: number) => z.preprocess(v => (typeof v === "string" && v.trim() === "" ? null : v), z.string().trim().max(max).nullable());
+export async function editarProyecto(f: FormData) {
+  const { sb } = await w();
+  const d = z.object({ id: z.string().uuid(), nombre: txt(200), cliente: opcional(200), ubicacion: opcional(300),
+    fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), iva_pct: num(100), notas: opcional(3000) }).parse(datos(f));
+  const { id, ...cambios } = d;
+  fail((await sb.from("projects").update(cambios).eq("id", id)).error);
+  revalidatePath(`/proyectos/${id}`); revalidatePath("/proyectos");
+  redirect(`/proyectos/${id}`);
+}
+// ---------- Partidas del presupuesto ----------
+export async function crearPartida(f: FormData) {
+  const { sb, org } = await w();
+  const d = z.object({ project_id: z.string().uuid(), nombre: txt(200) }).parse(datos(f));
+  const { data: ultima } = await sb.from("partidas").select("orden").eq("project_id", d.project_id).order("orden", { ascending: false }).limit(1).maybeSingle();
+  fail((await sb.from("partidas").insert({ ...d, org_id: org, orden: (ultima?.orden ?? 0) + 1 })).error);
+  revalidatePath(`/proyectos/${d.project_id}`);
+}
+export async function editarPartida(f: FormData) {
+  const { sb } = await w();
+  const d = z.object({ id: z.string().uuid(), project_id: z.string().uuid(), nombre: txt(200) }).parse(datos(f));
+  fail((await sb.from("partidas").update({ nombre: d.nombre }).eq("id", d.id).eq("project_id", d.project_id)).error);
+  revalidatePath(`/proyectos/${d.project_id}`);
+  redirect(`/proyectos/${d.project_id}`);
+}
+// Sube o baja una partida y renumera todas (1, 2, 3…)
+export async function moverPartida(f: FormData) {
+  const { sb } = await w();
+  const d = z.object({ id: z.string().uuid(), project_id: z.string().uuid(), dir: z.enum(["arriba", "abajo"]) }).parse(datos(f));
+  const { data: ps, error } = await sb.from("partidas").select("id").eq("project_id", d.project_id).order("orden").order("nombre");
+  fail(error);
+  const ids = (ps ?? []).map(p => p.id), i = ids.indexOf(d.id), j = d.dir === "arriba" ? i - 1 : i + 1;
+  if (i < 0 || j < 0 || j >= ids.length) return;
+  [ids[i], ids[j]] = [ids[j], ids[i]];
+  const res = await Promise.all(ids.map((pid, k) => sb.from("partidas").update({ orden: k + 1 }).eq("id", pid)));
+  fail(res.find(r => r.error)?.error ?? null);
+  revalidatePath(`/proyectos/${d.project_id}`);
+}
+
+// ---------- Importación de catálogos (Excel / CSV) ----------
+type Resumen = { nuevos: number; actualizados: number; omitidos: number; errores: string[] };
+const MAX_IMPORT = 5000;
+
+// Insumos: { clave, descripcion, unidad, tipo, precio, fsr? }. modo "actualizar" sobrescribe las claves que ya existen; "saltar" las deja igual.
+export async function importarInsumos(filas: unknown[], modo: "actualizar" | "saltar"): Promise<Resumen> {
+  const { sb, org } = await w();
+  const r: Resumen = { nuevos: 0, actualizados: 0, omitidos: 0, errores: [] };
+  if (!Array.isArray(filas) || filas.length > MAX_IMPORT) return { ...r, errores: [`Máximo ${MAX_IMPORT} filas por archivo.`] };
+  const validas: z.infer<typeof insumoSchema>[] = [];
+  const vistas = new Set<string>();
+  filas.forEach((f, i) => {
+    const p = insumoSchema.safeParse(f);
+    if (!p.success) { r.errores.push(`Fila ${i + 2}: ${p.error.issues.map(x => `${x.path.join(".") || "dato"} inválido`).join(", ")}`); return; }
+    if (vistas.has(p.data.clave)) { r.errores.push(`Fila ${i + 2}: la clave ${p.data.clave} se repite en el archivo`); return; }
+    vistas.add(p.data.clave); validas.push(p.data);
+  });
+  const { data: existentes } = await sb.from("insumos").select("clave").eq("org_id", org).in("clave", validas.map(v => v.clave).slice(0, MAX_IMPORT));
+  const ya = new Set(existentes?.map(e => e.clave));
+  const aGuardar = validas.filter(v => modo === "actualizar" || !ya.has(v.clave));
+  r.omitidos = validas.length - aGuardar.length;
+  for (let i = 0; i < aGuardar.length; i += 500) {
+    const lote = aGuardar.slice(i, i + 500).map(v => ({ ...v, org_id: org }));
+    const { error } = await sb.from("insumos").upsert(lote, { onConflict: "org_id,clave" });
+    if (error) { r.errores.push(`No se pudo guardar un bloque de filas: ${error.message}`); continue; }
+    lote.forEach(v => ya.has(v.clave) ? r.actualizados++ : r.nuevos++);
+  }
+  revalidatePath("/insumos"); revalidatePath("/apus", "layout");
+  return r;
+}
+
+// Matrices: una fila por renglón { matriz_clave, matriz_descripcion, matriz_unidad, matriz_tipo?, clave (insumo, básico o cuadrilla), cantidad }
+const filaMatriz = z.object({ matriz_clave: txt(40), matriz_descripcion: txt(), matriz_unidad: txt(20), matriz_tipo: z.enum(["concepto", "basico", "cuadrilla"]).default("concepto"),
+  clave: z.string().trim().max(40).default(""), cantidad: z.preprocess(v => v === "" || v == null ? undefined : v, z.coerce.number().min(0).max(1e6).optional()) });
+export async function importarMatrices(filas: unknown[], modo: "actualizar" | "saltar"): Promise<Resumen> {
+  const { sb, org } = await w();
+  const r: Resumen = { nuevos: 0, actualizados: 0, omitidos: 0, errores: [] };
+  if (!Array.isArray(filas) || filas.length > MAX_IMPORT) return { ...r, errores: [`Máximo ${MAX_IMPORT} filas por archivo.`] };
+  type M = { clave: string; descripcion: string; unidad: string; tipo: string; lineas: { clave: string; cantidad: number; fila: number }[] };
+  const mats = new Map<string, M>();
+  filas.forEach((f, i) => {
+    const p = filaMatriz.safeParse(f);
+    if (!p.success) { r.errores.push(`Fila ${i + 2}: ${p.error.issues.map(x => `${x.path.join(".") || "dato"} inválido`).join(", ")}`); return; }
+    const d = p.data;
+    const m = mats.get(d.matriz_clave) ?? { clave: d.matriz_clave, descripcion: d.matriz_descripcion, unidad: d.matriz_unidad, tipo: d.matriz_tipo, lineas: [] };
+    mats.set(d.matriz_clave, m);
+    if (d.clave) {
+      if (d.cantidad === undefined) r.errores.push(`Fila ${i + 2}: falta la cantidad de ${d.clave}`);
+      else m.lineas.push({ clave: d.clave, cantidad: d.cantidad, fila: i + 2 });
+    }
+  });
+  // Matrices existentes; las que se van a crear o reemplazar
+  const { data: exist } = await sb.from("apus").select("id,clave,tipo").eq("org_id", org).in("clave", [...mats.keys()]);
+  const yaApu = new Map(exist?.map(e => [e.clave, e]));
+  const trabajar = [...mats.values()].filter(m => modo === "actualizar" || !yaApu.has(m.clave));
+  r.omitidos = mats.size - trabajar.length;
+  if (!trabajar.length) return r;
+  const { data: guardadas, error } = await sb.from("apus")
+    .upsert(trabajar.map(m => ({ org_id: org, clave: m.clave, descripcion: m.descripcion, unidad: m.unidad, tipo: m.tipo })), { onConflict: "org_id,clave" })
+    .select("id,clave,tipo");
+  if (error) return { ...r, errores: [...r.errores, `No se pudieron guardar las matrices: ${error.message}`] };
+  const idDe = new Map(guardadas!.map(g => [g.clave, g]));
+  // Catálogo para resolver claves: insumos primero, luego básicos/cuadrillas
+  const { data: ins } = await sb.from("insumos").select("id,clave").eq("org_id", org).limit(10000);
+  const { data: subs } = await sb.from("apus").select("id,clave,tipo").eq("org_id", org).in("tipo", ["basico", "cuadrilla"]).limit(10000);
+  const insId = new Map(ins?.map(i => [i.clave, i.id])), subId = new Map(subs?.map(s => [s.clave, s.id]));
+  // Primero básicos y cuadrillas, para que los conceptos que los usan ya los encuentren completos
+  const orden = [...trabajar].sort((a, b) => (a.tipo === "concepto" ? 1 : 0) - (b.tipo === "concepto" ? 1 : 0));
+  for (const m of orden) {
+    const g = idDe.get(m.clave)!;
+    if (yaApu.has(m.clave)) await sb.from("apu_lines").delete().eq("apu_id", g.id);   // se reemplazan sus renglones
+    const lineas = m.lineas.flatMap((l): Record<string, string | number>[] => {
+      if (insId.has(l.clave)) return [{ org_id: org, apu_id: g.id, insumo_id: insId.get(l.clave)!, cantidad: l.cantidad }];
+      if (subId.has(l.clave) && l.clave !== m.clave) return [{ org_id: org, apu_id: g.id, sub_apu_id: subId.get(l.clave)!, cantidad: l.cantidad }];
+      r.errores.push(`Fila ${l.fila}: la clave ${l.clave} no existe en insumos ni en básicos/cuadrillas (matriz ${m.clave})`); return [];
+    });
+    if (lineas.length) {
+      const { error: e } = await sb.from("apu_lines").insert(lineas);
+      if (e) r.errores.push(`Matriz ${m.clave}: ${e.message}`);
+    }
+    yaApu.has(m.clave) ? r.actualizados++ : r.nuevos++;
+  }
+  revalidatePath("/apus", "layout"); revalidatePath("/proyectos", "layout");
+  return r;
+}
+
+// ---------- Análisis con IA ----------
+// Todas estas funciones atrapan sus errores: el usuario siempre recibe "qué pasó" y "qué hacer", nunca un error técnico.
+export type RenglonIA = { clave: string; descripcion: string; unidad: string; tipo: string; esMatriz: boolean; precio: number; cantidad: number; justificacion: string };
+// Uso del plan gratuito de Gemini hoy (null con Claude o si falta la migración 0003)
+export type UsoIA = { usadas: number; limite: number; agotado: boolean } | null;
+type Falla = { ok: false; error: string; ayuda?: string };
+export type ResultadoIA = ({ ok: true; renglones: RenglonIA[]; faltantes: { descripcion: string; unidad: string; tipo: string; cantidad: number }[]; notas: string; sugerencias: string[] } | Falla) & { uso?: UsoIA };
+const SIN_PERMISO: Falla = { ok: false, error: "No tienes permiso para editar matrices.", ayuda: "Pide a un administrador de tu empresa que te dé permiso de edición, o vuelve a iniciar sesión." };
+const FALLA_GENERAL: Falla = { ok: false, error: "No se pudo completar la operación.", ayuda: "Recarga la página y vuelve a intentar. Si se repite, avisa al desarrollador: el detalle quedó registrado en el servidor." };
+
+export async function usoIA(): Promise<UsoIA> {
+  try {
+    const { sb, org } = await ctx();
+    const { proveedorIA, limiteDiarioIA } = await import("@/lib/ia");
+    if (!org || proveedorIA() !== "gemini") return null;
+    const { data, error } = await sb.rpc("ia_uso_hoy", { p_org: org });
+    if (error) { console.error("[IA] uso diario:", error.message); return null; }
+    const fila = (Array.isArray(data) ? data[0] : data) as { solicitudes?: number; agotado?: boolean } | null;
+    return { usadas: Number(fila?.solicitudes ?? 0), limite: limiteDiarioIA(), agotado: Boolean(fila?.agotado) };
+  } catch (e) { console.error("[IA] uso diario:", e); return null; } // sin contador la página sigue funcionando
+}
+// Catálogo que ve la IA: insumos (mano de obra ya con FSR) + básicos y cuadrillas con su costo directo
+async function catalogoParaIA(sb: Awaited<ReturnType<typeof ctx>>["sb"], apuId: string, tipo: string) {
+  const [{ data: ins, error: e1 }, { data: subs, error: e2 }] = await Promise.all([
+    sb.from("insumos").select("clave,descripcion,unidad,tipo,precio,fsr").order("clave").limit(3000),
+    sb.from("apus").select("id,clave,descripcion,unidad,tipo").in("tipo", ["basico", "cuadrilla"]).neq("id", apuId).order("clave").limit(500)]);
+  fail(e1 ?? e2);
+  const cds = await Promise.all((subs ?? []).map(s => sb.rpc("apu_costo_directo", { p_apu: s.id })));
+  return [
+    ...(ins ?? []).filter(i => tipo !== "cuadrilla" || i.tipo === "mano_obra")
+      .map(i => ({ clave: i.clave, descripcion: i.descripcion, unidad: i.unidad, tipo: i.tipo, esMatriz: false, precio: Number(i.precio) * (i.tipo === "mano_obra" ? Number(i.fsr ?? 1) : 1) })),
+    ...(tipo === "cuadrilla" ? [] : (subs ?? []).map((s, k) => ({ clave: s.clave, descripcion: s.descripcion, unidad: s.unidad, tipo: s.tipo, esMatriz: true, precio: Number(cds[k].data ?? 0) }))),
+  ];
+}
+export async function proponerApu(apuId: string, indicaciones: string): Promise<ResultadoIA> {
+  let c: Awaited<ReturnType<typeof w>>;
+  try { c = await w(); } catch { return SIN_PERMISO; }
+  const { sb, org } = c;
+  const id = z.string().uuid().safeParse(apuId);
+  if (!id.success) return { ok: false, error: "No se reconoció la matriz.", ayuda: "Recarga la página y vuelve a intentar." };
+  let antes: UsoIA = null;
+  try {
+    const { data: a, error } = await sb.from("apus").select("clave,descripcion,unidad,tipo").eq("id", id.data).maybeSingle();
+    fail(error);
+    if (!a) return { ok: false, error: "No se encontró la matriz.", ayuda: "Puede que otra persona la haya borrado. Regresa a «Matrices de APU» y ábrela de nuevo." };
+    const catalogo = await catalogoParaIA(sb, id.data, a.tipo);
+    if (!catalogo.length) return { ok: false, error: "Tu catálogo de insumos está vacío.", ayuda: "Agrega insumos en «Insumos» o impórtalos en «Importar» y vuelve a intentar." };
+    const { proponerConIA, mensajeErrorIA, proveedorIA, CuotaAgotada } = await import("@/lib/ia");
+    const gemini = proveedorIA() === "gemini";
+    antes = await usoIA();
+    if (antes?.agotado) { const m = mensajeErrorIA(new CuotaAgotada()); return { ok: false, error: m.titulo, ayuda: m.ayuda, uso: antes }; }
+    // Registra la solicitud en el contador diario; si falla, el análisis sigue
+    const registrar = async (agotado: boolean) => {
+      if (gemini) { const { error } = await sb.rpc("ia_registrar", { p_org: org, p_agotado: agotado }); if (error) console.error("[IA] registrar uso:", error.message); }
+      return usoIA();
+    };
+    let p;
+    try { p = await proponerConIA(a, catalogo, String(indicaciones ?? "").slice(0, 1000)); }
+    catch (e) {
+      console.error("[IA] propuesta:", e);
+      const m = mensajeErrorIA(e);
+      return { ok: false, error: m.titulo, ayuda: m.ayuda, uso: e instanceof CuotaAgotada ? await registrar(true) : antes };
+    }
+    const uso = await registrar(false);
+    const porClave = new Map(catalogo.map(c => [c.clave, c]));
+    const renglones: RenglonIA[] = [], faltantes = [...p.faltantes];
+    for (const r of p.renglones) {
+      const c = porClave.get(r.clave.trim());
+      if (!c) { faltantes.push({ descripcion: `${r.clave} (clave que no existe en tu catálogo)`, unidad: "", tipo: "material", cantidad: r.cantidad }); continue; }
+      if (!(r.cantidad > 0) || r.cantidad > 1e6) continue;
+      renglones.push({ ...c, cantidad: Number(r.cantidad.toFixed(6)), justificacion: r.justificacion });
+    }
+    const sugerencias = p.sugerencias.map(x => x.trim().slice(0, 80)).filter(Boolean).slice(0, 4);
+    return { ok: true, renglones, faltantes, notas: p.notas, sugerencias, uso };
+  } catch (e) {
+    console.error("[IA] proponerApu:", e);
+    return { ...FALLA_GENERAL, error: "No se pudo preparar el análisis.", uso: antes };
+  }
+}
+// Agrega a la matriz los renglones que el usuario dejó marcados (ya revisados)
+export async function aceptarPropuesta(apuId: string, renglones: { clave: string; esMatriz: boolean; cantidad: number }[]): Promise<{ ok: true } | Falla> {
+  let c: Awaited<ReturnType<typeof w>>;
+  try { c = await w(); } catch { return SIN_PERMISO; }
+  const { sb, org } = c;
+  const id = z.string().uuid().safeParse(apuId);
+  const rs = z.array(z.object({ clave: txt(40), esMatriz: z.boolean(), cantidad: num(1e6) })).max(200).safeParse(renglones);
+  if (!id.success || !rs.success) return { ok: false, error: "Alguna cantidad no es válida.", ayuda: "Revisa que todas las cantidades sean números mayores a 0 y vuelve a presionar «Agregar»." };
+  try {
+    const [{ data: ins, error: e1 }, { data: subs, error: e2 }] = await Promise.all([
+      sb.from("insumos").select("id,clave").eq("org_id", org).in("clave", rs.data.filter(r => !r.esMatriz).map(r => r.clave)),
+      sb.from("apus").select("id,clave").eq("org_id", org).in("tipo", ["basico", "cuadrilla"]).in("clave", rs.data.filter(r => r.esMatriz).map(r => r.clave))]);
+    fail(e1 ?? e2);
+    const insId = new Map(ins?.map(i => [i.clave, i.id])), subId = new Map(subs?.map(s => [s.clave, s.id]));
+    const lineas = rs.data.flatMap((r): Record<string, string | number>[] => {
+      const ref = r.esMatriz ? subId.get(r.clave) : insId.get(r.clave);
+      return ref && ref !== id.data ? [{ org_id: org, apu_id: id.data, cantidad: r.cantidad, [r.esMatriz ? "sub_apu_id" : "insumo_id"]: ref }] : [];
+    });
+    if (!lineas.length) return { ok: false, error: "No hay renglones válidos para agregar.", ayuda: "Puede que esos insumos se hayan borrado o cambiado de clave. Genera la propuesta de nuevo." };
+    const { error } = await sb.from("apu_lines").insert(lineas);
+    if (error) {
+      console.error("[IA] aceptarPropuesta:", error.message);
+      if (/sí misma|ciclo/i.test(error.message)) return { ok: false, error: "Un renglón haría que la matriz se use a sí misma.", ayuda: "Desmarca el básico o la cuadrilla que contiene a esta matriz y vuelve a presionar «Agregar»." };
+      return { ...FALLA_GENERAL, error: "No se pudieron guardar los renglones." };
+    }
+    revalidatePath(`/apus/${id.data}`);
+    return { ok: true };
+  } catch (e) {
+    console.error("[IA] aceptarPropuesta:", e);
+    return { ...FALLA_GENERAL, error: "No se pudieron guardar los renglones." };
+  }
+}
+// Da de alta en el catálogo un insumo que la IA marcó como faltante (clave automática) y lo devuelve como renglón de la propuesta
+const PREFIJO: Record<string, string> = { material: "MAT", mano_obra: "MO", maquinaria: "MAQ", herramienta: "HER", subcontrato: "SUB" };
+export async function agregarFaltante(entrada: { descripcion: string; unidad: string; tipo: string; precio: number; cantidad: number }): Promise<{ ok: true; renglon: RenglonIA } | Falla> {
+  let c: Awaited<ReturnType<typeof w>>;
+  try { c = await w(); } catch { return { ...SIN_PERMISO, error: "No tienes permiso para agregar insumos." }; }
+  const { sb, org } = c;
+  const d = z.object({ descripcion: txt(), unidad: txt(20), tipo: z.enum(["material", "mano_obra", "maquinaria", "herramienta", "subcontrato"]), precio: num(), cantidad: num(1e6) }).safeParse(entrada);
+  if (!d.success) {
+    const campo = d.error.issues[0]?.path[0];
+    const que = campo === "precio" ? "el precio (un número mayor o igual a 0)" : campo === "unidad" ? "la unidad (ej. pza, m, kg)" : campo === "descripcion" ? "la descripción" : "los datos";
+    return { ok: false, error: `Falta o no es válido ${que}.`, ayuda: "Corrígelo y vuelve a presionar «Agregar al catálogo»." };
+  }
+  const v = d.data, pre = PREFIJO[v.tipo];
+  try {
+    // ¿Ya existe uno igual? Se reutiliza en lugar de duplicarlo
+    const { data: igual } = await sb.from("insumos").select("clave,descripcion,unidad,tipo,precio,fsr").eq("org_id", org).ilike("descripcion", v.descripcion.replace(/[%_\\]/g, "\\$&")).eq("unidad", v.unidad).limit(1).maybeSingle();
+    let ins = igual;
+    for (let intento = 0; !ins && intento < 3; intento++) {
+      const { data: usadas } = await sb.from("insumos").select("clave").eq("org_id", org).ilike("clave", `${pre}-%`).limit(5000);
+      const max = Math.max(0, ...(usadas ?? []).map(u => Number(u.clave.slice(pre.length + 1))).filter(n => Number.isInteger(n)));
+      const clave = `${pre}-${String(max + 1 + intento).padStart(3, "0")}`;
+      const { data, error } = await sb.from("insumos").insert({ org_id: org, clave, descripcion: v.descripcion, unidad: v.unidad, tipo: v.tipo, precio: v.precio, fsr: 1 })
+        .select("clave,descripcion,unidad,tipo,precio,fsr").single();
+      if (error && !/duplicate key/i.test(error.message)) throw new Error(error.message);
+      ins = data; // si otra persona tomó la clave al mismo tiempo, se intenta con la siguiente
+    }
+    if (!ins) return { ...FALLA_GENERAL, error: "No se pudo crear el insumo." };
+    revalidatePath("/insumos");
+    const precio = Number(ins.precio) * (ins.tipo === "mano_obra" ? Number(ins.fsr ?? 1) : 1);
+    return { ok: true, renglon: { clave: ins.clave, descripcion: ins.descripcion, unidad: ins.unidad, tipo: ins.tipo, esMatriz: false, precio, cantidad: v.cantidad,
+      justificacion: igual ? "Ya estaba en tu catálogo con esta descripción; se usa ese." : "Agregado a tu catálogo desde la propuesta de la IA." } };
+  } catch (e) {
+    console.error("[IA] agregarFaltante:", e);
+    return { ...FALLA_GENERAL, error: "No se pudo crear el insumo." };
+  }
 }
