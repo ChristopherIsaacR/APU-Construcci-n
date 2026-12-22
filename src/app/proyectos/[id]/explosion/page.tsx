@@ -5,6 +5,7 @@ import { mxn } from "@/lib/fmt";
 import { GRUPOS } from "@/lib/analisis";
 import { cantidadMx, cargarExplosion, cargos } from "@/lib/explosion";
 import { cargarMembretes } from "@/lib/membretes";
+import { fechaEntrega } from "@/lib/entrega";
 import { ElegirEmpresa } from "@/components/ElegirEmpresa";
 import { IconAlert, IconDown } from "@/components/icons";
 
@@ -20,7 +21,8 @@ export default async function Explosion({ params }: { params: Promise<{ id: stri
   return <div className="space-y-5">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h1 className="text-2xl font-bold">Explosión de insumos</h1>
-        <p className="text-sm text-slate-600">{p.nombre} · todo lo que necesita la obra, con las cuadrillas y los básicos ya desglosados.</p></div>
+        <p className="text-sm text-slate-600">{p.nombre} · todo lo que necesita la obra, con las cuadrillas y los básicos ya desglosados.</p>
+        {e.entrega && <p className="text-sm text-green-900 font-medium">Entregado el {fechaEntrega(e.entrega.created_at)}: usa las cantidades y los precios de ese día.</p>}</div>
       <div className="flex flex-wrap gap-2">
         {renglones.length > 0 && <><ElegirEmpresa href={`${base}/imprimir`} texto="Descargar PDF" membretes={membretes} principal />
           <a href={`${base}/excel`} className="btn2"><IconDown />Descargar para Excel</a></>}

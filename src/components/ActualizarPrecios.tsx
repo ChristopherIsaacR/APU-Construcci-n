@@ -58,7 +58,7 @@ export function ActualizarPrecios({ insumos }: { insumos: InsumoPrecio[] }) {
     try {
       const x = await aplicarPrecios(motivo, elegidos.map(c => ({ id: c.id, antes: c.precio, despues: c.nuevo })));
       if (!x.ok) { setError(x); return; }
-      setListo(`Listo: actualicé ${precios(x.n)}. Las matrices y los presupuestos ya usan los nuevos.`);
+      setListo(`Listo: actualicé ${precios(x.n)}. Las matrices y los presupuestos abiertos ya usan los nuevos.`);
       setPct(""); setArchivo(null); setMarcas({}); if (input.current) input.current.value = "";
     } catch { setError(SIN_CONEXION); } finally { setOcupado(false); }
   }
@@ -111,7 +111,7 @@ export function ActualizarPrecios({ insumos }: { insumos: InsumoPrecio[] }) {
     <dialog ref={dlg} className="dlg" aria-labelledby="confirmar-precios"><div className="p-5 space-y-4 max-w-md">
       <h2 id="confirmar-precios" className="font-bold text-lg">¿Actualizar {precios(elegidos.length)}?</h2>
       <p className="text-sm">{motivo}</p>
-      <p className="text-sm text-slate-600">Se recalculan las matrices y todos los presupuestos, también los ya entregados. Puedes deshacerlo después en «Últimas actualizaciones».</p>
+      <p className="text-sm text-slate-600">Se recalculan las matrices y los presupuestos abiertos. Los marcados como entregados no cambian. Puedes deshacerlo después en «Últimas actualizaciones».</p>
       <div className="flex justify-end gap-2"><button type="button" className="btn2" onClick={() => dlg.current?.close()} autoFocus>Cancelar</button><button type="button" className="btn" onClick={aplicar}>Sí, actualizar</button></div></div></dialog>
   </section>;
 }

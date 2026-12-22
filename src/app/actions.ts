@@ -3,12 +3,20 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ctx } from "@/lib/org";
+import { calcularPresupuesto } from "@/lib/presupuesto";
+import { calcularExplosion } from "@/lib/explosion";
+import { faltaMigracion } from "@/lib/entrega";
 const num = (max = 1e9) => z.coerce.number().min(0).max(max);
 const txt = (max = 300) => z.string().trim().min(1).max(max);
 async function w() { const c = await ctx(); if (!c.org || !c.canWrite) throw new Error("Sin permiso para editar"); return { ...c, org: c.org }; }
 // Convierte FormData en objeto sin depender de dom.iterable
 const datos = (f: FormData) => { const o: Record<string, FormDataEntryValue> = {}; f.forEach((v, k) => { o[k] = v; }); return o; };
-const fail = (e: { message: string } | null) => { if (e) throw new Error(e.message); };
+const fail = (e: { message: string } | null) => {
+  // El presupuesto ya se entregó (p. ej. desde otra pestaña): regresa a él y explica por qué no se guardó
+  const entregado = e?.message.match(/presupuesto_entregado:([0-9a-f-]{36})/)?.[1];
+  if (entregado) { revalidatePath(`/proyectos/${entregado}`); redirect(`/proyectos/${entregado}?aviso=entregado`); }
+  if (e) throw new Error(e.message);
+};
 
 export async function crearOrg(f: FormData) {
   const { sb } = await ctx();
@@ -493,4 +501,44 @@ export async function deshacerPrecios(id: string): Promise<ResultadoPrecios> {
     recalcular();
     return { ok: true, n: Number(data), total: Number(a?.n ?? data) };
   } catch (e) { return fallaPrecios("deshacer", e instanceof Error ? e.message : String(e)); }
+}
+
+// ---------- Presupuesto entregado ----------
+const FALLA_ENTREGA: Record<string, Falla> = {
+  sin_permiso: { ok: false, error: "No tienes permiso para entregar o reabrir presupuestos.", ayuda: "Pide a un administrador de tu empresa que te dé permiso de edición." },
+  ya_entregado: { ok: false, error: "Este presupuesto ya estaba marcado como entregado.", ayuda: "Recarga la página para verlo al día." },
+  sin_conceptos: { ok: false, error: "El presupuesto no tiene conceptos.", ayuda: "Agrega al menos uno antes de entregarlo." },
+  presupuesto_cambio: { ok: false, error: "No se marcó: un precio o una cantidad cambió en este momento.", ayuda: "Recarga la página, revisa el total y vuelve a intentar." },
+};
+const fallaEntrega = (donde: string, e: { code?: string; message: string }): Falla => {
+  const conocida = Object.keys(FALLA_ENTREGA).find(x => e.message.includes(x));
+  if (conocida) return FALLA_ENTREGA[conocida];
+  console.error(`[Entrega] ${donde}:`, e.message);
+  if (faltaMigracion(e)) return { ok: false, error: "Falta un paso en la base de datos.", ayuda: "Corre la migración 0007_entregas.sql en Supabase y vuelve a intentar." };
+  return { ...FALLA_GENERAL, error: "No se guardó el cambio." };
+};
+const comoError = (e: unknown) => ({ message: e instanceof Error ? e.message : String(e) });
+
+export async function entregarPresupuesto(id: string): Promise<{ ok: true } | Falla> {
+  const c = await ctx();
+  if (!c.canWrite) return FALLA_ENTREGA.sin_permiso;
+  try {
+    const pid = z.string().uuid().parse(id);
+    const [presupuesto, explosion] = await Promise.all([calcularPresupuesto(c.sb, pid), calcularExplosion(c.sb, pid)]);
+    if (!presupuesto?.conceptos.length || !explosion) return FALLA_ENTREGA.sin_conceptos;
+    const { error } = await c.sb.rpc("entregar_presupuesto", { p_project: pid, p_datos: { presupuesto, explosion } });
+    if (error) return fallaEntrega("entregar", error);
+    revalidatePath("/proyectos", "layout");
+    return { ok: true };
+  } catch (e) { return fallaEntrega("entregar", comoError(e)); }
+}
+export async function reabrirPresupuesto(id: string): Promise<{ ok: true } | Falla> {
+  const c = await ctx();
+  if (!c.canWrite) return FALLA_ENTREGA.sin_permiso;
+  try {
+    const { data, error } = await c.sb.from("entregas").update({ reabierto_at: new Date().toISOString() }).eq("project_id", z.string().uuid().parse(id)).is("reabierto_at", null).select("id");
+    if (error) return fallaEntrega("reabrir", error);
+    revalidatePath("/proyectos", "layout");
+    return data.length ? { ok: true } : { ok: false, error: "Este presupuesto ya estaba abierto.", ayuda: "Recarga la página para verlo al día." };
+  } catch (e) { return fallaEntrega("reabrir", comoError(e)); }
 }

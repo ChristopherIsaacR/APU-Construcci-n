@@ -1,5 +1,7 @@
 // Carga un presupuesto agrupado por partidas con subtotales, IVA y total. Lo usan la pantalla y la versión para imprimir.
 import type { ctx } from "./org";
+import { copiaEntregada, type Entrega } from "./entrega";
+import { todas } from "./explosion";
 type SB = Awaited<ReturnType<typeof ctx>>["sb"];
 
 export type Concepto = { id: string; apu_id: string; partida_id: string | null; clave: string; descripcion: string; unidad: string; cantidad: number; pu: number; importe: number };
@@ -8,18 +10,26 @@ export type Proyecto = { id: string; nombre: string; cliente: string | null; ubi
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-export async function cargarPresupuesto(sb: SB, id: string) {
+type Presupuesto = Awaited<ReturnType<typeof calcularPresupuesto>>;
+// Si ya se entregó, devuelve la copia guardada ese día; si no, lo calcula con los precios de hoy
+export async function cargarPresupuesto(sb: SB, id: string): Promise<(NonNullable<Presupuesto> & { entrega: Entrega | null }) | null> {
+  const e = await copiaEntregada<NonNullable<Presupuesto>>(sb, id, "presupuesto");
+  if (e) return { ...e.copia, entrega: e.entrega };
+  const p = await calcularPresupuesto(sb, id);
+  return p && { ...p, entrega: null };
+}
+
+export async function calcularPresupuesto(sb: SB, id: string) {
   const { data: p } = await sb.from("projects").select("*").eq("id", id).maybeSingle();
   if (!p) return null;
-  const [{ data: items, error: e1 }, { data: imp, error: e2 }, { data: parts, error: e3 }] = await Promise.all([
-    sb.from("budget_items").select("id,apu_id,cantidad,partida_id,orden,apus(clave,descripcion,unidad)").eq("project_id", id).order("orden"),
-    sb.from("presupuesto_importes").select("id,pu,importe").eq("project_id", id),
+  const [items, imp, { data: parts, error: err }] = await Promise.all([
+    todas<{ id: string; apu_id: string; cantidad: number; partida_id: string | null; apus: unknown }>((a, b) => sb.from("budget_items").select("id,apu_id,cantidad,partida_id,orden,apus(clave,descripcion,unidad)").eq("project_id", id).order("orden").order("id").range(a, b)),
+    todas<{ id: string; pu: number; importe: number }>((a, b) => sb.from("presupuesto_importes").select("id,pu,importe").eq("project_id", id).order("id").range(a, b)),
     sb.from("partidas").select("id,nombre,orden").eq("project_id", id).order("orden").order("nombre"),
   ]);
-  const err = e1 ?? e2 ?? e3;
   if (err) throw new Error(err.message);
-  const precio = new Map((imp ?? []).map(x => [x.id, x]));
-  const conceptos: Concepto[] = (items ?? []).map(i => {
+  const precio = new Map(imp.map(x => [x.id, x]));
+  const conceptos: Concepto[] = items.map(i => {
     const a = i.apus as unknown as { clave: string; descripcion: string; unidad: string } | null;
     const v = precio.get(i.id);
     return { id: i.id, apu_id: i.apu_id, partida_id: i.partida_id, clave: a?.clave ?? "—", descripcion: a?.descripcion ?? "Matriz no disponible", unidad: a?.unidad ?? "—",

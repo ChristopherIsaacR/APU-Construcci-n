@@ -30,7 +30,7 @@ export default async function Precios() {
     : <>
       <div role="note" className="border-l-4 border-amber-500 bg-amber-50 p-3 text-sm flex items-start gap-2">
         <span className="text-amber-700 shrink-0 mt-0.5"><IconAlert /></span>
-        <p><b className="text-amber-900">También cambian los presupuestos que ya entregaste.</b> Las matrices y todos los presupuestos se recalculan con los precios nuevos. Antes de aplicar, descarga el PDF de los que ya entregaste para conservar sus precios.</p></div>
+        <p><b className="text-amber-900">Las matrices y los presupuestos abiertos se recalculan con los precios nuevos.</b> Si ya le diste un presupuesto al cliente, ábrelo y presiona <b>Marcar como entregado</b> antes de aplicar: así conserva sus precios.</p></div>
       <ActualizarPrecios insumos={insumos} />
     </>}
 

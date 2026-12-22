@@ -2,6 +2,7 @@
 // Las cuadrillas y los básicos se desglosan hasta llegar a insumos (cemento, arena, oficial…), con las mismas reglas que apu_costo_directo().
 import type { ctx } from "./org";
 import type { Proyecto } from "./presupuesto";
+import { copiaEntregada, type Entrega } from "./entrega";
 type SB = Awaited<ReturnType<typeof ctx>>["sb"];
 
 export type Insumo = { id: string; clave: string; descripcion: string; unidad: string; tipo: string; precio: number }; // precio: mano de obra ya con FSR
@@ -62,7 +63,16 @@ export async function todas<T>(pagina: (de: number, a: number) => PromiseLike<{ 
   }
 }
 
-export async function cargarExplosion(sb: SB, id: string) {
+type Explosion = Awaited<ReturnType<typeof calcularExplosion>>;
+// Si el presupuesto ya se entregó, devuelve la explosión guardada ese día; si no, la calcula con los precios de hoy
+export async function cargarExplosion(sb: SB, id: string): Promise<(NonNullable<Explosion> & { entrega: Entrega | null }) | null> {
+  const e = await copiaEntregada<NonNullable<Explosion>>(sb, id, "explosion");
+  if (e) return { ...e.copia, entrega: e.entrega };
+  const x = await calcularExplosion(sb, id);
+  return x && { ...x, entrega: null };
+}
+
+export async function calcularExplosion(sb: SB, id: string) {
   const { data: p, error } = await sb.from("projects").select("*").eq("id", id).maybeSingle();
   if (error) throw new Error(error.message);
   if (!p) return null;
