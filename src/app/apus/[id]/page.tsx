@@ -37,14 +37,14 @@ export default async function ApuDetalle({ params, searchParams }: { params: Pro
       <form action={editarApu} className="bg-white border border-line p-3 grid sm:grid-cols-6 gap-2 items-end"><input type="hidden" name="id" value={id} />
         <label className="text-sm">Tipo<select name="tipo" defaultValue={a.tipo ?? "concepto"} className="inp">{Object.entries(TIPOS_APU).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
         <label className="text-sm">Clave<input name="clave" defaultValue={a.clave} className="inp" required maxLength={40} /></label>
-        <label className="text-sm sm:col-span-2">Descripción<input name="descripcion" defaultValue={a.descripcion} className="inp" required maxLength={300} /></label>
+        <label className="text-sm sm:col-span-2">Descripción<textarea name="descripcion" defaultValue={a.descripcion} rows={a.descripcion.length > 80 ? 4 : 1} className="inp" required maxLength={3000} /></label>
         <label className="text-sm">Unidad<input name="unidad" defaultValue={a.unidad} className="inp" required maxLength={20} /></label>
         <div className="flex gap-1"><button className="btn inline-flex items-center gap-1.5" title="Guardar cambios"><IconCheck />Guardar</button>
           <Link href={`/apus/${id}`} className="icon-btn" title="Cancelar" aria-label="Cancelar"><IconX /></Link></div>
         {lineas.length > 0 && <p className="sm:col-span-6 text-sm text-slate-600">Si cambias la unidad, revisa las cantidades: están capturadas por {a.unidad}.</p>}
       </form> :
     <div className="flex flex-wrap items-baseline justify-between gap-2">
-      <h1 className="text-2xl font-bold">{a.clave} · {a.descripcion} <span className="font-normal">({a.unidad})</span>
+      <h1 className={a.descripcion.length > 150 ? "text-lg font-bold" : "text-2xl font-bold"}>{a.clave} · {a.descripcion} <span className="font-normal">({a.unidad})</span>
         <span className="ml-2 align-middle text-xs font-medium uppercase tracking-wide bg-paper border border-line px-2 py-0.5 rounded-sm">{TIPOS_APU[a.tipo] ?? "Concepto"}</span>
         {canWrite && <Link href={`/apus/${id}?editar=1`} className="icon-btn ml-1 align-middle" title="Editar clave, descripción, unidad y tipo" aria-label="Editar datos de la matriz"><IconEdit /></Link>}</h1>
       <div className="flex flex-wrap gap-2">

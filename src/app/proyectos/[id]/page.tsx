@@ -26,6 +26,7 @@ export default async function ProyectoDetalle({ params, searchParams }: { params
     sb.from("apus").select("id,clave,descripcion,unidad").eq("tipo", "concepto").order("clave").limit(1000), cargarMembretes(sb),
     sb.from("entregas").select("id,created_at,total").eq("project_id", id).not("reabierto_at", "is", null).order("created_at", { ascending: false }).limit(10)]);
   const volver = `/proyectos/${id}`;
+  const pendientes = [...new Map(conceptos.filter(c => !(c.pu > 0)).map(c => [c.apu_id, c])).values()];
 
   return <div className="space-y-5">
     {/* Encabezado y datos de la obra */}
@@ -63,6 +64,11 @@ export default async function ProyectoDetalle({ params, searchParams }: { params
       <span className="text-slate-600">Úsalo al dárselo al cliente: guarda los precios de hoy para que ya no cambien.</span></div>}
     {!!previas?.length && <p className="text-sm text-slate-600">Entregas anteriores: {previas.map(x => `${fechaEntrega(x.created_at)} por ${mxn(x.total)}`).join(" · ")}</p>}
 
+    {/* Conceptos en $0: normal al importar un catálogo; se van analizando uno por uno */}
+    {edita && !editar && pendientes.length > 0 && <section aria-label="Conceptos sin precio" className="border-l-4 border-amber-500 bg-amber-50 p-3 text-sm space-y-1">
+      <p><b>{pendientes.length === 1 ? "Falta el precio de 1 concepto." : `Falta el precio de ${pendientes.length} conceptos.`}</b> Abre cada uno y arma su análisis, a mano o con IA. Mientras tanto suman $0.00 al total.</p>
+      <p className="flex flex-wrap gap-x-3 gap-y-1">{pendientes.slice(0, 20).map(c => <Link key={c.apu_id} className="underline" href={`/apus/${c.apu_id}`} title={c.descripcion.slice(0, 200)}>{c.clave}</Link>)}{pendientes.length > 20 && <span>y {pendientes.length - 20} más</span>}</p></section>}
+
     {/* Resumen por partida */}
     {conceptos.length > 0 && <section aria-label="Resumen del presupuesto" className="bg-white border-l-4 border-hard p-4 grid sm:grid-cols-2 gap-4">
       <div><h2 className="font-bold mb-1">Resumen por partida</h2>
@@ -88,7 +94,7 @@ export default async function ProyectoDetalle({ params, searchParams }: { params
         <label className="text-sm font-medium sm:col-span-4">Agregar concepto
           <select name="apu_id" className="inp font-normal" required defaultValue="">
             <option value="" disabled>Selecciona una matriz de APU</option>
-            {apus?.map(a => <option key={a.id} value={a.id}>{a.clave} — {a.descripcion} ({a.unidad})</option>)}
+            {apus?.map(a => <option key={a.id} value={a.id}>{a.clave} — {a.descripcion.length > 110 ? `${a.descripcion.slice(0, 110)}…` : a.descripcion} ({a.unidad})</option>)}
           </select></label>
         {partidas.length > 0 && <label className="text-sm sm:col-span-2">Partida<select name="partida_id" className="inp" defaultValue={partidas[partidas.length - 1].id}>
           {partidas.map((x, i) => <option key={x.id} value={x.id}>{i + 1}. {x.nombre}</option>)}<option value="">Sin partida</option></select></label>}

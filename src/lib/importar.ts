@@ -1,17 +1,16 @@
 // Lectura de catálogos en Excel (.xlsx) o CSV, en el navegador. Devuelve filas como objetos con encabezados normalizados.
-import { readSheet } from "read-excel-file/browser";
+import leerExcel, { readSheet } from "read-excel-file/browser";
+import { normaliza, numero } from "./texto";
+export { normaliza, numero };
 
 export const MAX_FILAS = 5000;
 export const MAX_BYTES = 5 * 1024 * 1024;
 
-// "Descripción " -> "descripcion"; "Clave insumo" -> "clave_insumo"
-export const normaliza = (s: unknown) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
-
 // CSV con coma o punto y coma (Excel en español guarda con ;), comillas dobles y saltos de línea dentro de comillas
-function parseCsv(texto: string): string[][] {
+function parseCsv(texto: string, separador?: string): string[][] {
   const t = texto.replace(/^\uFEFF/, "");
   const primera = t.split(/\r?\n/, 1)[0] ?? "";
-  const sep = (primera.match(/;/g)?.length ?? 0) > (primera.match(/,/g)?.length ?? 0) ? ";" : ",";
+  const sep = separador ?? ((primera.match(/;/g)?.length ?? 0) > (primera.match(/,/g)?.length ?? 0) ? ";" : ",");
   const filas: string[][] = []; let fila: string[] = []; let celda = ""; let comillas = false;
   for (let i = 0; i < t.length; i++) {
     const c = t[i];
@@ -26,11 +25,27 @@ function parseCsv(texto: string): string[][] {
   return filas.filter(f => f.some(x => x.trim() !== ""));
 }
 
+// Excel guarda "CSV" con la codificación de Windows y "CSV UTF-8" con la otra: se prueba UTF-8 y, si no lo es, la de Windows
+async function textoDe(file: File) {
+  const b = await file.arrayBuffer();
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(b); } catch { return new TextDecoder("windows-1252").decode(b); }
+}
+// Todas las hojas con sus celdas tal cual, para archivos que no empiezan con los encabezados
+export async function leerHojas(file: File): Promise<{ sheet: string; data: unknown[][] }[]> {
+  if (file.size > MAX_BYTES) throw new Error("El archivo pasa de 5 MB.");
+  const nombre = file.name.toLowerCase();
+  if (nombre.endsWith(".xlsx")) return (await leerExcel(file)) as unknown as { sheet: string; data: unknown[][] }[];
+  if (!nombre.endsWith(".csv")) throw new Error(nombre.endsWith(".xls") ? "Es un Excel antiguo (.xls)." : "Usa un archivo .xlsx o .csv.");
+  // Arriba puede venir el nombre de la obra, así que el separador se decide con varias líneas
+  const t = await textoDe(file), lineas = t.split(/\r?\n/).slice(0, 80), con = (s: string) => lineas.filter(l => l.split(s).length > 3).length;
+  return [{ sheet: file.name, data: parseCsv(t, con(";") > 0 && con(";") >= con(",") ? ";" : ",") }];
+}
+
 export async function leerArchivo(file: File): Promise<Record<string, string>[]> {
   if (file.size > MAX_BYTES) throw new Error("El archivo pasa de 5 MB.");
   const nombre = file.name.toLowerCase();
   let filas: unknown[][];
-  if (nombre.endsWith(".csv")) filas = parseCsv(await file.text());
+  if (nombre.endsWith(".csv")) filas = parseCsv(await textoDe(file));
   else if (nombre.endsWith(".xlsx")) filas = (await readSheet(file)) as unknown[][];
   else throw new Error("Usa un archivo .xlsx o .csv.");
   if (filas.length < 2) throw new Error("El archivo no tiene filas de datos (la primera fila debe ser de encabezados).");
@@ -58,13 +73,4 @@ export function tipoMatriz(v: string): string {
   if (["basico", "basicos", "auxiliar", "aux"].includes(t)) return "basico";
   if (["cuadrilla", "cuadrillas", "cua"].includes(t)) return "cuadrilla";
   return "concepto";
-}
-// "1,234.50" o "$1 234,50" -> 1234.5
-export function numero(v: string): number {
-  let s = String(v).replace(/[$\s]/g, "");
-  const coma = s.lastIndexOf(","), punto = s.lastIndexOf(".");
-  // La coma es decimal si va al final y: hay puntos antes (1.234,50), no lleva exactamente 3 dígitos (224,14) o empieza con 0 (0,015). "1,234" = mil (México).
-  const comaDecimal = coma > punto && (punto >= 0 || s.length - coma - 1 !== 3 || /^-?0,/.test(s));
-  s = comaDecimal ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, "");
-  return s === "" ? NaN : Number(s);
 }

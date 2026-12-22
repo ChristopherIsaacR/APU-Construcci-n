@@ -23,7 +23,7 @@ export async function calcularPresupuesto(sb: SB, id: string) {
   const { data: p } = await sb.from("projects").select("*").eq("id", id).maybeSingle();
   if (!p) return null;
   const [items, imp, { data: parts, error: err }] = await Promise.all([
-    todas<{ id: string; apu_id: string; cantidad: number; partida_id: string | null; apus: unknown }>((a, b) => sb.from("budget_items").select("id,apu_id,cantidad,partida_id,orden,apus(clave,descripcion,unidad)").eq("project_id", id).order("orden").order("id").range(a, b)),
+    todas<{ id: string; apu_id: string; cantidad: number; partida_id: string | null; orden: number; apus: unknown }>((a, b) => sb.from("budget_items").select("id,apu_id,cantidad,partida_id,orden,apus(clave,descripcion,unidad)").eq("project_id", id).order("orden").order("id").range(a, b)),
     todas<{ id: string; pu: number; importe: number }>((a, b) => sb.from("presupuesto_importes").select("id,pu,importe").eq("project_id", id).order("id").range(a, b)),
     sb.from("partidas").select("id,nombre,orden").eq("project_id", id).order("orden").order("nombre"),
   ]);
@@ -33,8 +33,9 @@ export async function calcularPresupuesto(sb: SB, id: string) {
     const a = i.apus as unknown as { clave: string; descripcion: string; unidad: string } | null;
     const v = precio.get(i.id);
     return { id: i.id, apu_id: i.apu_id, partida_id: i.partida_id, clave: a?.clave ?? "—", descripcion: a?.descripcion ?? "Matriz no disponible", unidad: a?.unidad ?? "—",
-      cantidad: Number(i.cantidad), pu: Number(v?.pu ?? 0), importe: Number(v?.importe ?? 0) };
-  }).sort((x, y) => x.clave.localeCompare(y.clave, "es", { numeric: true }));
+      cantidad: Number(i.cantidad), pu: Number(v?.pu ?? 0), importe: Number(v?.importe ?? 0), orden: i.orden || Infinity };
+    // Los de un catálogo importado conservan su orden; los agregados a mano van después, por clave
+  }).sort((x, y) => (x.orden === y.orden ? 0 : x.orden - y.orden) || x.clave.localeCompare(y.clave, "es", { numeric: true })).map(({ orden: _, ...c }) => c);
   const ids = new Set((parts ?? []).map(x => x.id));
   const grupo = (gid: string | null, nombre: string, orden: number): Grupo => {
     const cs = conceptos.filter(c => (gid ? c.partida_id === gid : !c.partida_id || !ids.has(c.partida_id)));

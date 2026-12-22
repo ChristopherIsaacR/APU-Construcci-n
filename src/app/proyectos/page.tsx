@@ -10,6 +10,7 @@ export default async function Proyectos() {
   const entregado = new Map((entregas ?? []).map(e => [e.project_id, e.total]));
   return (<div className="space-y-5"><h1 className="text-2xl font-bold">Presupuestos</h1>
     {canWrite && <form action={crearProyecto} className="flex gap-2 bg-white p-3 border border-line"><input name="nombre" className="inp" placeholder="Nombre de la obra" required /><button className="btn whitespace-nowrap">Crear presupuesto</button></form>}
+    {canWrite && <p className="text-sm">¿Te dieron un catálogo de conceptos en Excel? <Link className="underline font-medium" href="/proyectos/importar">Crea el presupuesto a partir del catálogo</Link></p>}
     {!data?.length ? <p>No hay presupuestos. Crea el primero con el nombre de la obra.</p> :
       <ul className="divide-y divide-line bg-white border border-line">{data.map(p => <li key={p.id} className="p-3"><Link className="underline font-medium" href={`/proyectos/${p.id}`}>{p.nombre}</Link>
         {entregado.has(p.id) && <span className="ml-2 rounded-sm bg-green-100 text-green-900 text-xs font-medium px-1.5 py-0.5 whitespace-nowrap">Entregado · {mxn(entregado.get(p.id))}</span>}
