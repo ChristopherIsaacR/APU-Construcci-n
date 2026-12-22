@@ -593,7 +593,8 @@ export async function parecidasIA(conceptos: { descripcion: string; unidad: stri
 const pctCatalogo = z.object({ indirecto_pct: num(100), financiamiento_pct: num(100), utilidad_pct: num(100), cargos_pct: num(100), herramienta_pct: num(100), seguridad_pct: num(100) });
 const datosCatalogo = z.object({ nombre: txt(200), cliente: z.string().trim().max(200), pct: pctCatalogo, partidas: z.array(txt(200)).max(MAX_CONCEPTOS),
   nuevas: z.array(z.object({ clave: txt(40), descripcion: txt(DESC_APU), unidad: txt(20) })).max(MAX_CONCEPTOS),
-  conceptos: z.array(z.object({ apu_id: z.string().uuid().optional(), clave: txt(40).optional(), cantidad: num(9e9), partida: z.number().int().min(1).nullable() })
+  conceptos: z.array(z.object({ apu_id: z.string().uuid().optional(), clave: txt(40).optional(), cantidad: num(9e9), partida: z.number().int().min(1).nullable(),
+    clave_cliente: z.string().trim().max(40), descripcion_cliente: txt(DESC_APU) })
     .refine(x => !!x.apu_id !== !!x.clave)).min(1).max(MAX_CONCEPTOS) });
 export type DatosCatalogo = z.input<typeof datosCatalogo>;
 export async function crearDesdeCatalogo(entrada: DatosCatalogo): Promise<{ ok: true; id: string } | Falla> {
@@ -606,6 +607,9 @@ export async function crearDesdeCatalogo(entrada: DatosCatalogo): Promise<{ ok: 
     if (campo === "pct") return { ok: false, error: "Un porcentaje no es válido.", ayuda: "Deben ser números entre 0 y 100." };
     return { ok: false, error: `Hay un dato no válido en ${typeof i === "number" ? `el elemento ${i + 1} de ${String(campo)}` : "el catálogo"}.`, ayuda: "Revisa el archivo y vuelve a subirlo." };
   }
+  // Con la función de la 0008 se crearía sin las claves del cliente y nadie lo notaría
+  if ((await c.sb.from("budget_items").select("clave_cliente").limit(1)).error?.code === "42703")
+    return { ok: false, error: "Falta un paso en la base de datos.", ayuda: "Corre el archivo 0009_claves_cliente.sql en el editor SQL de Supabase y vuelve a intentar." };
   const { data, error } = await c.sb.rpc("crear_presupuesto", { p_org: c.org, p_datos: d.data });
   if (error) {
     console.error("[catálogo] crear:", error.message);

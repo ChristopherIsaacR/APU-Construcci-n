@@ -89,7 +89,7 @@ export function CatalogoLicitacion({ matrices, uso: usoInicial }: { matrices: Ma
       const x = await crearDesdeCatalogo({ nombre, cliente, pct: Object.fromEntries(PCTS.map(([k]) => [k, Number(pct[k])])) as Record<(typeof PCTS)[number][0], number>,
         partidas: usadas.map(p => cat!.partidas[p]),
         nuevas: [...gruposNuevos.values()].map(i => ({ clave: destinos[i].nueva, descripcion: cs[i].descripcion, unidad: cs[i].unidad })),
-        conceptos: incluidos.map(i => { const m = matrizDe(i), p = cs[i].partida; return { ...(m ? { apu_id: m.id } : { clave: destinos[i].nueva }), cantidad: cs[i].cantidad, partida: p === null ? null : usadas.indexOf(p) + 1 }; }) });
+        conceptos: incluidos.map(i => { const m = matrizDe(i), p = cs[i].partida; return { ...(m ? { apu_id: m.id } : { clave: destinos[i].nueva }), cantidad: cs[i].cantidad, partida: p === null ? null : usadas.indexOf(p) + 1, clave_cliente: cs[i].clave.slice(0, 40), descripcion_cliente: cs[i].descripcion }; }) });
       if (!x.ok) { setError(x); setEstado(""); return; }
       r.push(`/proyectos/${x.id}`); // sigue ocupado hasta que cambia la página, para no crear dos
     } catch { setError({ error: "No hubo respuesta del servidor.", ayuda: "Antes de reintentar, revisa en «Presupuestos» si ya se creó, para no duplicarlo." }); setEstado(""); }
@@ -129,7 +129,7 @@ export function CatalogoLicitacion({ matrices, uso: usoInicial }: { matrices: Ma
 
       <section className="bg-white border border-line p-4 space-y-3">
         <h2 className="font-bold">3. Revisa los conceptos</h2>
-        <p className="text-sm"><b>{cuantos(incluidos.length, "concepto", "conceptos")}</b> en {cuantos(cat.partidas.length, "partida", "partidas")}. {conMatriz > 0 && <>{conMatriz} {conMatriz === 1 ? "usa una matriz que ya tienes" : "usan matrices que ya tienes"}. </>}{gruposNuevos.size > 0 && <>Se {gruposNuevos.size === 1 ? "crea 1 matriz nueva, vacía" : `crean ${gruposNuevos.size} matrices nuevas, vacías`}: después les armas su análisis.</>}</p>
+        <p className="text-sm"><b>{cuantos(incluidos.length, "concepto", "conceptos")}</b> en {cuantos(cat.partidas.length, "partida", "partidas")}. {conMatriz > 0 && <>{conMatriz} {conMatriz === 1 ? "usa una matriz que ya tienes" : "usan matrices que ya tienes"}. </>}{gruposNuevos.size > 0 && <>Se {gruposNuevos.size === 1 ? "crea 1 matriz nueva, vacía" : `crean ${gruposNuevos.size} matrices nuevas, vacías`}: después les armas su análisis.</>} El presupuesto sale con las claves y descripciones del cliente, aunque uses otra matriz.</p>
         {cat.problemas.length > 0 && <details open className="text-sm border-l-4 border-red-700 bg-red-50 p-2"><summary className="cursor-pointer font-bold text-red-800">{cat.problemas.length === 1 ? "1 renglón no entra al presupuesto" : `${cat.problemas.length} renglones no entran al presupuesto`}</summary>
           <p>Corrígelos en el Excel y vuelve a subirlo.</p><ul className="list-disc pl-5 max-h-40 overflow-y-auto">{cat.problemas.slice(0, 200).map(p => <li key={p.fila}>Fila {p.fila}: {p.texto}</li>)}</ul></details>}
 

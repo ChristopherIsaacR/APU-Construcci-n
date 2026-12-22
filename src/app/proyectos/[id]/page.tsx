@@ -67,7 +67,7 @@ export default async function ProyectoDetalle({ params, searchParams }: { params
     {/* Conceptos en $0: normal al importar un catálogo; se van analizando uno por uno */}
     {edita && !editar && pendientes.length > 0 && <section aria-label="Conceptos sin precio" className="border-l-4 border-amber-500 bg-amber-50 p-3 text-sm space-y-1">
       <p><b>{pendientes.length === 1 ? "Falta el precio de 1 concepto." : `Falta el precio de ${pendientes.length} conceptos.`}</b> Abre cada uno y arma su análisis, a mano o con IA. Mientras tanto suman $0.00 al total.</p>
-      <p className="flex flex-wrap gap-x-3 gap-y-1">{pendientes.slice(0, 20).map(c => <Link key={c.apu_id} className="underline" href={`/apus/${c.apu_id}`} title={c.descripcion.slice(0, 200)}>{c.clave}</Link>)}{pendientes.length > 20 && <span>y {pendientes.length - 20} más</span>}</p></section>}
+      <p className="flex flex-wrap gap-x-3 gap-y-1">{pendientes.slice(0, 20).map(c => <Link key={c.apu_id} className="underline" href={`/apus/${c.apu_id}`} title={c.descripcion.slice(0, 200)}>{c.matriz ?? c.clave}</Link>)}{pendientes.length > 20 && <span>y {pendientes.length - 20} más</span>}</p></section>}
 
     {/* Resumen por partida */}
     {conceptos.length > 0 && <section aria-label="Resumen del presupuesto" className="bg-white border-l-4 border-hard p-4 grid sm:grid-cols-2 gap-4">
@@ -130,7 +130,8 @@ export default async function ProyectoDetalle({ params, searchParams }: { params
           </td></tr>
           {!g.conceptos.length && <tr><td colSpan={7} className="td text-sm text-slate-600">Sin conceptos. Agrégalos arriba eligiendo esta partida.</td></tr>}
           {g.conceptos.map(c => <tr key={c.id}>
-            <td className="td whitespace-nowrap"><Link className="underline" href={`/apus/${c.apu_id}`}>{c.clave}</Link></td>
+            <td className="td whitespace-nowrap"><Link className="underline" href={`/apus/${c.apu_id}`}>{c.clave}</Link>
+              {c.matriz && c.matriz !== c.clave && <div className="text-xs text-slate-600" title="La matriz de donde sale el precio. No aparece en el PDF ni en el Excel">Matriz: {c.matriz}</div>}</td>
             <td className="td">{c.descripcion}</td><td className="td">{c.unidad}</td>
             <td className="td text-right">{edita ?
               <form action={actualizarConcepto} className="flex flex-wrap items-center justify-end gap-1"><input type="hidden" name="id" value={c.id} /><input type="hidden" name="project_id" value={id} />
