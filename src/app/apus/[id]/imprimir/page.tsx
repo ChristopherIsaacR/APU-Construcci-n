@@ -3,7 +3,9 @@ import { notFound } from "next/navigation";
 import { ctx } from "@/lib/org";
 import { importeConLetra, mxn, TIPOS_APU } from "@/lib/fmt";
 import { cargarAnalisis, GRUPOS, SOBRE } from "@/lib/analisis";
-import { BarraImprimir, Membrete } from "@/components/Imprimir";
+import { cargarMembretes, elegirMembrete } from "@/lib/membretes";
+import { BarraImprimir } from "@/components/Imprimir";
+import { Firmas, Hoja } from "@/components/Hoja";
 
 const n4 = (v: number) => Number(v.toFixed(4)).toLocaleString("es-MX", { maximumFractionDigits: 6 });
 
@@ -15,11 +17,13 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 }
 
 // Tarjeta de análisis de precio unitario, lista para imprimir o guardar como PDF
-export default async function ImprimirTarjeta({ params }: { params: Promise<{ id: string }> }) {
+export default async function ImprimirTarjeta({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ empresa?: string }> }) {
   const { id } = await params;
+  const { empresa } = await searchParams;
   const { sb, orgName } = await ctx();
-  const an = await cargarAnalisis(sb, id);
+  const [an, ms] = await Promise.all([cargarAnalisis(sb, id), cargarMembretes(sb)]);
   if (!an) notFound();
+  const m = elegirMembrete(ms, empresa, orgName);
   const { a, lineas, sub, herr, seg, cd, pu, factor, esConcepto } = an;
   const hoy = new Date().toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" });
   // Sobrecostos en cascada, igual que el cálculo del servidor
@@ -28,17 +32,12 @@ export default async function ImprimirTarjeta({ params }: { params: Promise<{ id
 
   return (<>
     <BarraImprimir volver={`/apus/${id}`} />
-    <article className="hoja bg-white border border-line p-8 max-w-[216mm] mx-auto text-[12px] leading-snug">
-      <Membrete empresa={orgName} titulo="Análisis de precio unitario" derecha={hoy} />
-      <dl className="grid grid-cols-[auto_1fr_auto_auto] gap-x-3 gap-y-0.5 mb-4">
-        <dt className="font-bold">Clave:</dt><dd>{a.clave}</dd><dt className="font-bold">Unidad:</dt><dd>{a.unidad}</dd>
-        <dt className="font-bold">Concepto:</dt><dd className="col-span-3">{a.descripcion}</dd>
-        {!esConcepto && <><dt className="font-bold">Tipo:</dt><dd className="col-span-3">{TIPOS_APU[a.tipo]}</dd></>}
-      </dl>
+    <Hoja m={m} titulo="Análisis de precio unitario" fecha={hoy} datos={<>
+      <div>Clave: {a.clave} · Unidad: {a.unidad}{!esConcepto && ` · ${TIPOS_APU[a.tipo]}`}</div><div>Concepto: {a.descripcion}</div></>}>
 
       {!lineas.length ? <p>Esta matriz no tiene insumos.</p> :
       <table className="w-full border-collapse">
-        <thead><tr className="bg-ink text-white"><th className="text-left px-1.5 py-1">Clave</th><th className="text-left px-1.5 py-1">Descripción</th>
+        <thead><tr className="text-[10px] uppercase text-slate-600 border-b-2" style={{ borderColor: m.color }}><th className="text-left px-1.5 py-1">Clave</th><th className="text-left px-1.5 py-1">Descripción</th>
           <th className="text-left px-1.5 py-1">Unidad</th><th className="text-right px-1.5 py-1">Cantidad</th><th className="text-right px-1.5 py-1">Costo</th><th className="text-right px-1.5 py-1">Importe</th></tr></thead>
         {GRUPOS.filter(([g]) => lineas.some(l => l.grupo === g)).map(([g, titulo]) => <tbody key={g}>
           <tr className="bg-paper sin-corte"><td colSpan={6} className="px-1.5 py-1 font-bold uppercase">{titulo}</td></tr>
@@ -62,5 +61,7 @@ export default async function ImprimirTarjeta({ params }: { params: Promise<{ id
           <tr className="border-t-2 border-ink text-[14px] font-bold"><td className="py-1">Precio unitario</td><td className="py-1 text-right">{mxn(pu)}</td></tr>
           <tr><td colSpan={2} className="text-right text-[11px]">({importeConLetra(pu)})</td></tr></>}
       </tbody></table>
-    </article></>);
+
+      <Firmas firmas={[{ titulo: "Elaboró", detalle: m.nombre }, { titulo: "Recibido", detalle: <>Nombre y firma<div className="mt-3 text-left">Fecha: ______ / ______ / __________</div></> }]} />
+    </Hoja></>);
 }

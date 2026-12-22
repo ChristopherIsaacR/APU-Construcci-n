@@ -5,7 +5,9 @@ import { importeConLetra, mxn } from "@/lib/fmt";
 import { cargarPresupuesto } from "@/lib/presupuesto";
 import { actualizarConcepto, agregarConcepto, crearPartida, editarPartida, editarProyecto, moverPartida } from "../../actions";
 import { DelBtn } from "@/components/DelBtn";
-import { IconCheck, IconDown, IconEdit, IconPlus, IconPrint, IconUp, IconX } from "@/components/icons";
+import { ElegirEmpresa } from "@/components/ElegirEmpresa";
+import { cargarMembretes } from "@/lib/membretes";
+import { IconCheck, IconDown, IconEdit, IconPlus, IconUp, IconX } from "@/components/icons";
 
 const n4 = (v: number) => Number(v.toFixed(4)).toString();
 const fechaMx = (f: string) => new Date(`${f}T12:00:00`).toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" });
@@ -17,7 +19,8 @@ export default async function ProyectoDetalle({ params, searchParams }: { params
   const datos = await cargarPresupuesto(sb, id);
   if (!datos) notFound();
   const { proyecto: p, grupos, partidas, conceptos, subtotal, iva, total } = datos;
-  const { data: apus } = await sb.from("apus").select("id,clave,descripcion,unidad").eq("tipo", "concepto").order("clave").limit(1000);
+  const [{ data: apus }, membretes] = await Promise.all([
+    sb.from("apus").select("id,clave,descripcion,unidad").eq("tipo", "concepto").order("clave").limit(1000), cargarMembretes(sb)]);
   const volver = `/proyectos/${id}`;
 
   return <div className="space-y-5">
@@ -40,7 +43,7 @@ export default async function ProyectoDetalle({ params, searchParams }: { params
           {canWrite && <Link href={`${volver}?editar=1`} className="icon-btn ml-1 align-middle" title="Editar nombre, cliente, fecha, IVA y notas" aria-label="Editar datos del presupuesto"><IconEdit /></Link>}</h1>
           <p className="text-sm text-slate-600">{[p.cliente && `Cliente: ${p.cliente}`, p.ubicacion, fechaMx(p.fecha)].filter(Boolean).join(" · ")}</p></div>
         <div className="flex flex-wrap gap-2">
-          <Link href={`${volver}/imprimir`} target="_blank" className="btn inline-flex items-center gap-1.5" title="Abre la versión para imprimir o guardar como PDF"><IconPrint />Descargar PDF</Link>
+          <ElegirEmpresa href={`${volver}/imprimir`} texto="Descargar PDF" membretes={membretes} principal />
           <Link className="btn2" href="/proyectos">Volver a presupuestos</Link></div>
       </div>}
 

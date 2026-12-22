@@ -4,8 +4,10 @@ import { ctx } from "@/lib/org";
 import { actualizarLinea, actualizarPct, duplicarApu, editarApu, usoIA } from "../../actions";
 import { AgregarLinea } from "@/components/AgregarLinea";
 import { GenerarConIA } from "@/components/GenerarConIA";
-import { IconCheck, IconCopy, IconEdit, IconPrint, IconX } from "@/components/icons";
+import { IconCheck, IconCopy, IconEdit, IconX } from "@/components/icons";
 import { DelBtn } from "@/components/DelBtn";
+import { ElegirEmpresa } from "@/components/ElegirEmpresa";
+import { cargarMembretes } from "@/lib/membretes";
 import { mxn, TIPOS_APU } from "@/lib/fmt";
 import { cargarAnalisis, GRUPOS, SOBRE } from "@/lib/analisis";
 
@@ -16,7 +18,8 @@ export default async function ApuDetalle({ params, searchParams }: { params: Pro
   const { id } = await params;
   const { error, editar } = await searchParams;
   const { sb, canWrite } = await ctx();
-  const [{ data: ins }, { data: subs }] = await Promise.all([
+  const [membretes, { data: ins }, { data: subs }] = await Promise.all([
+    cargarMembretes(sb),
     sb.from("insumos").select("id,clave,descripcion,unidad,precio,tipo,fsr").order("clave").limit(1000),
     sb.from("apus").select("id,clave,descripcion,unidad,tipo").in("tipo", ["basico", "cuadrilla"]).neq("id", id).order("clave").limit(500)]);
   // También se calcula el costo directo de los básicos/cuadrillas que se pueden agregar
@@ -45,7 +48,7 @@ export default async function ApuDetalle({ params, searchParams }: { params: Pro
         <span className="ml-2 align-middle text-xs font-medium uppercase tracking-wide bg-paper border border-line px-2 py-0.5 rounded-sm">{TIPOS_APU[a.tipo] ?? "Concepto"}</span>
         {canWrite && <Link href={`/apus/${id}?editar=1`} className="icon-btn ml-1 align-middle" title="Editar clave, descripción, unidad y tipo" aria-label="Editar datos de la matriz"><IconEdit /></Link>}</h1>
       <div className="flex flex-wrap gap-2">
-        <Link href={`/apus/${id}/imprimir`} target="_blank" className="btn2" title="Tarjeta de análisis para imprimir o guardar como PDF"><IconPrint />Tarjeta PDF</Link>
+        <ElegirEmpresa href={`/apus/${id}/imprimir`} texto="Tarjeta PDF" membretes={membretes} />
         {canWrite && <form action={duplicarApu}><input type="hidden" name="id" value={id} /><button className="btn2" title="Crear una copia con los mismos insumos y porcentajes"><IconCopy />Duplicar matriz</button></form>}</div></div>}
     {!esConcepto && <p className="text-sm text-slate-600">{a.tipo === "cuadrilla" ? "Cuadrilla: agrega los trabajadores que la forman con su cantidad por jornada (ej. 1 oficial, 1 peón, 0.1 cabo)." : "Matriz básica: se usa dentro de otras matrices."} Las otras matrices toman su <b>costo directo</b>, sin sobrecostos.</p>}
     {error && <p role="alert" className="border-l-4 border-red-700 bg-white p-2 text-red-800">{error.slice(0, 300)}</p>}

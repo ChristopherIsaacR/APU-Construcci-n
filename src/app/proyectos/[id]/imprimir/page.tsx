@@ -3,7 +3,9 @@ import { notFound } from "next/navigation";
 import { ctx } from "@/lib/org";
 import { importeConLetra, mxn } from "@/lib/fmt";
 import { cargarPresupuesto } from "@/lib/presupuesto";
-import { BarraImprimir, Membrete } from "@/components/Imprimir";
+import { cargarMembretes, elegirMembrete } from "@/lib/membretes";
+import { BarraImprimir } from "@/components/Imprimir";
+import { Firmas, Hoja } from "@/components/Hoja";
 
 const n4 = (v: number) => Number(v.toFixed(4)).toLocaleString("es-MX", { maximumFractionDigits: 4 });
 const fechaMx = (f: string) => new Date(`${f}T12:00:00`).toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" });
@@ -16,30 +18,26 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return { title: `Presupuesto - ${data?.nombre ?? "obra"}` };
 }
 
-export default async function ImprimirPresupuesto({ params }: { params: Promise<{ id: string }> }) {
+export default async function ImprimirPresupuesto({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ empresa?: string }> }) {
   const { id } = await params;
+  const { empresa } = await searchParams;
   const { sb, orgName } = await ctx();
-  const d = await cargarPresupuesto(sb, id);
+  const [d, ms] = await Promise.all([cargarPresupuesto(sb, id), cargarMembretes(sb)]);
   if (!d) notFound();
+  const m = elegirMembrete(ms, empresa, orgName);
   const { proyecto: p, grupos, subtotal, iva, total } = d;
   const numerada = grupos.some(g => g.id); // con partidas: 1, 1.1, 1.2…
 
   return (<>
     <BarraImprimir volver={`/proyectos/${id}`} />
-    <article className="hoja bg-white border border-line p-8 max-w-[216mm] mx-auto text-[12px] leading-snug">
-      <Membrete empresa={orgName} titulo="Presupuesto" derecha={fechaMx(p.fecha)} />
-
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 mb-4">
-        <dt className="font-bold">Obra:</dt><dd>{p.nombre}</dd>
-        {p.cliente && <><dt className="font-bold">Cliente:</dt><dd>{p.cliente}</dd></>}
-        {p.ubicacion && <><dt className="font-bold">Ubicación:</dt><dd>{p.ubicacion}</dd></>}
-      </dl>
+    <Hoja m={m} titulo="Presupuesto" fecha={fechaMx(p.fecha)} datos={<>
+      <div>Obra: {p.nombre}</div>{p.cliente && <div>Cliente: {p.cliente}</div>}{p.ubicacion && <div>Ubicación: {p.ubicacion}</div>}</>}>
 
       <table className="w-full border-collapse">
-        <thead><tr className="bg-ink text-white">
+        <thead><tr className="text-[10px] uppercase text-slate-600 border-b-2" style={{ borderColor: m.color }}>
           {numerada && <th className="text-left px-1.5 py-1 w-10">No.</th>}
           <th className="text-left px-1.5 py-1">Clave</th><th className="text-left px-1.5 py-1">Concepto</th><th className="text-left px-1.5 py-1">Unidad</th>
-          <th className="text-right px-1.5 py-1">Cantidad</th><th className="text-right px-1.5 py-1">P. unitario</th><th className="text-right px-1.5 py-1">Importe</th></tr></thead>
+          <th className="text-right px-1.5 py-1">Cantidad</th><th className="text-right px-1.5 py-1 whitespace-nowrap">P. unitario</th><th className="text-right px-1.5 py-1">Importe</th></tr></thead>
         {grupos.filter(g => g.conceptos.length).map((g, gi) => <tbody key={g.id ?? "sin"}>
           {numerada && <tr className="bg-paper sin-corte"><td className="px-1.5 py-1 font-bold">{g.id ? gi + 1 : ""}</td>
             <td colSpan={6} className="px-1.5 py-1 font-bold uppercase">{g.nombre}</td></tr>}
@@ -69,9 +67,6 @@ export default async function ImprimirPresupuesto({ params }: { params: Promise<
 
       {p.notas && <section className="sin-corte mt-6"><h2 className="font-bold mb-1">Notas y condiciones</h2><p className="whitespace-pre-line">{p.notas}</p></section>}
 
-      <div className="sin-corte mt-14 grid grid-cols-2 gap-16 text-center">
-        <div className="border-t border-ink pt-1">Elaboró<div className="text-slate-600">{orgName}</div></div>
-        <div className="border-t border-ink pt-1">Autorizó<div className="text-slate-600">{p.cliente ?? "Cliente"}</div></div>
-      </div>
-    </article></>);
+      <Firmas firmas={[{ titulo: "Elaboró", detalle: m.nombre }, { titulo: "Autorizó", detalle: p.cliente ?? "Cliente" }]} />
+    </Hoja></>);
 }

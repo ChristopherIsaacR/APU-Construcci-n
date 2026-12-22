@@ -16,7 +16,11 @@ td,th{font-variant-numeric:tabular-nums}
   header,.no-print{display:none!important}
   body{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   main{max-width:none!important;padding:0!important}
-  .hoja{border:0!important;box-shadow:none!important;padding:0!important;margin:0!important;max-width:none!important}
+  .hoja{border:0!important;position:static!important;margin:0!important;max-width:none!important}
+  .hoja-pie{position:fixed!important}  /* fijo = se repite en cada página */
   thead{display:table-header-group}
+  tfoot{display:table-row-group}       /* los totales salen solo al final… */
+  .hoja-marco>tfoot{display:table-footer-group} /* …y el espacio del pie, en cada página */
   tr,.sin-corte{break-inside:avoid}
+  .hoja-marco>tbody>tr{break-inside:auto}
 }
