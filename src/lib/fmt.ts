@@ -1,4 +1,6 @@
 export const mxn = (n: number | string | null) => Number(n ?? 0).toLocaleString("es-MX", { style: "currency", currency: "MXN" });
+// Texto seguro para CSV: entre comillas, y sin que Excel lo tome como fórmula (=, +, -, @)
+export const csvTexto = (v: string) => `"${(/^[=+\-@\t\r]/.test(v) ? "'" : "") + v.replace(/"/g, '""')}"`;
 export const TIPOS: Record<string, string> = { material: "Material", mano_obra: "Mano de obra", maquinaria: "Maquinaria", herramienta: "Herramienta", subcontrato: "Subcontrato" };
 export const TIPOS_APU: Record<string, string> = { concepto: "Concepto", basico: "Básico", cuadrilla: "Cuadrilla" };
 

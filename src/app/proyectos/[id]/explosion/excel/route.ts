@@ -1,9 +1,7 @@
 import { ctx } from "@/lib/org";
-import { TIPOS } from "@/lib/fmt";
+import { csvTexto as t, TIPOS } from "@/lib/fmt";
 import { cargarExplosion, cargos } from "@/lib/explosion";
 
-// Texto seguro para CSV: entre comillas, y sin que Excel lo tome como fórmula (=, +, -, @)
-const t = (v: string) => `"${(/^[=+\-@\t\r]/.test(v) ? "'" : "") + v.replace(/"/g, '""')}"`;
 const n = (v: number, d: number) => String(Number(v.toFixed(d)));
 
 export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {

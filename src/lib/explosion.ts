@@ -51,7 +51,7 @@ export function explosionar(items: { apu_id: string; cantidad: number }[], matri
 }
 
 // Trae todos los renglones aunque pasen del máximo de 1000 por consulta
-async function todas<T>(pagina: (de: number, a: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T[]> {
+export async function todas<T>(pagina: (de: number, a: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T[]> {
   const r: T[] = [];
   for (let de = 0; ; de += 1000) {
     const { data, error } = await pagina(de, de + 999);

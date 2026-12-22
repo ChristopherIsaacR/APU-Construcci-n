@@ -452,3 +452,45 @@ export async function agregarFaltante(entrada: { descripcion: string; unidad: st
     return { ...FALLA_GENERAL, error: "No se pudo crear el insumo." };
   }
 }
+
+// ---------- Actualización de precios de golpe ----------
+type ResultadoPrecios = { ok: true; n: number; total: number } | Falla;
+const FALLA_PRECIOS: Record<string, Falla> = {
+  sin_permiso: { ok: false, error: "No tienes permiso para cambiar precios.", ayuda: "Pide a un administrador de tu empresa que te dé permiso de edición." },
+  precios_cambiaron: { ok: false, error: "No se cambió ningún precio: alguien modificó el catálogo mientras revisabas la lista.", ayuda: "Recarga la página y vuelve a hacerlo con los precios de ahora." },
+  ya_deshecho: { ok: false, error: "Esta actualización ya se había deshecho.", ayuda: "Recarga la página para ver el historial al día." },
+  no_es_el_ultimo: { ok: false, error: "Solo se puede deshacer la última actualización.", ayuda: "Recarga la página: hay una más reciente que debes deshacer primero." },
+};
+const fallaPrecios = (donde: string, m: string): Falla => {
+  const conocida = Object.keys(FALLA_PRECIOS).find(x => m.includes(x));
+  if (conocida) return FALLA_PRECIOS[conocida];
+  console.error(`[Precios] ${donde}:`, m);
+  if (/could not find the function|does not exist/i.test(m)) return { ok: false, error: "Falta un paso en la base de datos.", ayuda: "Corre la migración 0006_precios.sql en Supabase y vuelve a intentar." };
+  return { ...FALLA_GENERAL, error: "No se cambió ningún precio." };
+};
+const recalcular = () => { revalidatePath("/insumos", "layout"); revalidatePath("/apus", "layout"); revalidatePath("/proyectos", "layout"); };
+
+export async function aplicarPrecios(motivo: string, cambios: { id: string; antes: number; despues: number }[]): Promise<ResultadoPrecios> {
+  const c = await ctx(); // fuera del try: si la sesión venció, manda a iniciar sesión
+  try {
+    if (!c.org || !c.canWrite) return FALLA_PRECIOS.sin_permiso;
+    if (cambios?.length > 10000) return { ok: false, error: "Son demasiados precios a la vez.", ayuda: "El máximo es 10,000. Filtra por tipo y hazlo en partes." };
+    const d = z.object({ motivo: txt(200), cambios: z.array(z.object({ id: z.string().uuid(), antes: num(1e10), despues: num().positive() })).min(1).max(10000) }).safeParse({ motivo, cambios });
+    if (!d.success) return { ok: false, error: "La lista de precios tiene un dato no válido.", ayuda: "Revisa que todos los precios nuevos sean mayores a cero." };
+    const { data, error } = await c.sb.rpc("aplicar_precios", { p_org: c.org, p_motivo: d.data.motivo, p_cambios: d.data.cambios });
+    if (error) return fallaPrecios("aplicar", error.message);
+    recalcular();
+    return { ok: true, n: Number(data), total: d.data.cambios.length };
+  } catch (e) { return fallaPrecios("aplicar", e instanceof Error ? e.message : String(e)); }
+}
+export async function deshacerPrecios(id: string): Promise<ResultadoPrecios> {
+  const c = await ctx(); // fuera del try: si la sesión venció, manda a iniciar sesión
+  try {
+    if (!c.org || !c.canWrite) return FALLA_PRECIOS.sin_permiso;
+    const { data: a } = await c.sb.from("ajustes_precios").select("n").eq("id", z.string().uuid().parse(id)).maybeSingle();
+    const { data, error } = await c.sb.rpc("deshacer_precios", { p_id: id });
+    if (error) return fallaPrecios("deshacer", error.message);
+    recalcular();
+    return { ok: true, n: Number(data), total: Number(a?.n ?? data) };
+  } catch (e) { return fallaPrecios("deshacer", e instanceof Error ? e.message : String(e)); }
+}
