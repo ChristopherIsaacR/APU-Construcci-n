@@ -51,7 +51,10 @@ export default async function ImprimirTarjeta({ params, searchParams }: { params
         </tbody>)}
       </table>}
 
-      <table className="sin-corte w-full max-w-sm ml-auto mt-4"><tbody>
+      {/* Firmas a la izquierda de los totales: así caben en la misma hoja */}
+      <div className="sin-corte mt-4 grid grid-cols-[1fr_24rem] gap-10 items-end">
+      <Firmas apiladas firmas={[{ titulo: "Elaboró", detalle: m.nombre }, { titulo: "Recibido", detalle: <>Nombre y firma<div className="mt-3 text-left">Fecha: ______ / ______ / __________</div></> }]} />
+      <table className="w-full"><tbody>
         {Number(a.herramienta_pct) > 0 && <tr><td className="py-0.5">Herramienta menor ({n4(Number(a.herramienta_pct))}% de M.O.)</td><td className="py-0.5 text-right">{mxn(herr)}</td></tr>}
         {Number(a.seguridad_pct) > 0 && <tr><td className="py-0.5">Equipo de seguridad ({n4(Number(a.seguridad_pct))}% de M.O.)</td><td className="py-0.5 text-right">{mxn(seg)}</td></tr>}
         <tr className="border-t-2 border-ink font-bold"><td className="py-1">Costo directo</td><td className="py-1 text-right">{mxn(cd)}</td></tr>
@@ -60,8 +63,6 @@ export default async function ImprimirTarjeta({ params, searchParams }: { params
           {cascada.length > 0 && <tr className="text-slate-600"><td className="py-0.5">Factor de sobrecosto</td><td className="py-0.5 text-right">× {factor.toFixed(4)}</td></tr>}
           <tr className="border-t-2 border-ink text-[14px] font-bold"><td className="py-1">Precio unitario</td><td className="py-1 text-right">{mxn(pu)}</td></tr>
           <tr><td colSpan={2} className="text-right text-[11px]">({importeConLetra(pu)})</td></tr></>}
-      </tbody></table>
-
-      <Firmas firmas={[{ titulo: "Elaboró", detalle: m.nombre }, { titulo: "Recibido", detalle: <>Nombre y firma<div className="mt-3 text-left">Fecha: ______ / ______ / __________</div></> }]} />
+      </tbody></table></div>
     </Hoja></>);
 }

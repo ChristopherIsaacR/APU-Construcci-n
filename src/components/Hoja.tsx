@@ -25,8 +25,8 @@ export function Hoja({ m, titulo, datos, fecha, children }: { m: Membrete; titul
     {m.pie && <div className="hoja-pie absolute bottom-[6mm] inset-x-[14mm] border-t-2 pt-1 text-center text-[9px] text-slate-700 whitespace-pre-line" style={{ borderColor: m.color }}>{m.pie}</div>}
   </article>);
 }
-// Espacios para firmar. `detalle` va debajo de la línea (nombre, cargo…)
-export function Firmas({ firmas }: { firmas: { titulo: string; detalle: ReactNode }[] }) {
-  return (<div className="sin-corte pt-16 grid grid-cols-2 gap-16 text-center">
+// Espacios para firmar. `detalle` va debajo de la línea (nombre, cargo…). `apiladas`: una sobre otra, para ponerlas junto a los totales
+export function Firmas({ firmas, apiladas }: { firmas: { titulo: string; detalle: ReactNode }[]; apiladas?: boolean }) {
+  return (<div className={`sin-corte grid text-center ${apiladas ? "pt-12 gap-14" : "con-anterior pt-16 grid-cols-2 gap-16"}`}>
     {firmas.map(f => <div key={f.titulo} className="border-t border-ink pt-1"><b>{f.titulo}</b><div className="text-slate-600">{f.detalle}</div></div>)}</div>);
 }
