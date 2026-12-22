@@ -53,7 +53,7 @@ export default async function ApuDetalle({ params, searchParams }: { params: Pro
     {!esConcepto && <p className="text-sm text-slate-600">{a.tipo === "cuadrilla" ? "Cuadrilla: agrega los trabajadores que la forman con su cantidad por jornada (ej. 1 oficial, 1 peón, 0.1 cabo)." : "Matriz básica: se usa dentro de otras matrices."} Las otras matrices toman su <b>costo directo</b>, sin sobrecostos.</p>}
     {error && <p role="alert" className="border-l-4 border-red-700 bg-white p-2 text-red-800">{error.slice(0, 300)}</p>}
     {canWrite && <AgregarLinea apuId={id} apuUnidad={a.unidad} opciones={opciones as any} cuadrilla={esCuadrilla} />}
-    {canWrite && <GenerarConIA apuId={id} apuUnidad={a.unidad} tieneRenglones={lineas.length > 0} uso={await usoIA()} />}
+    {canWrite && <GenerarConIA apuId={id} apuUnidad={a.unidad} actuales={lineas.map(l => ({ clave: l.clave, esMatriz: l.esMatriz, cantidad: l.cantidad }))} uso={await usoIA()} />}
 
     {!lineas.length ? <p>Esta matriz no tiene insumos. Agrégalos arriba para calcular el costo directo.</p> :
     <div className="overflow-x-auto"><table className="w-full"><thead><tr><th className="th">Clave</th><th className="th">Descripción</th><th className="th text-right">Cantidad por {a.unidad}</th><th className="th text-right">Precio</th><th className="th text-right">Importe</th><th /></tr></thead>

@@ -63,7 +63,7 @@ type Aviso = { titulo: string; ayuda?: string };
 const SIN_CONEXION: Aviso = { titulo: "No se pudo conectar con el servidor.", ayuda: "Revisa tu conexión a internet, recarga la página y vuelve a intentar." };
 
 // Pide a la IA una propuesta de renglones con el catálogo de la empresa. Nada se guarda hasta que el usuario revisa y acepta.
-export function GenerarConIA({ apuId, apuUnidad, tieneRenglones, uso: usoInicial }: { apuId: string; apuUnidad: string; tieneRenglones: boolean; uso: UsoIA }) {
+export function GenerarConIA({ apuId, apuUnidad, actuales, uso: usoInicial }: { apuId: string; apuUnidad: string; actuales: { clave: string; esMatriz: boolean; cantidad: number }[]; uso: UsoIA }) {
   const r = useRouter();
   const [abierto, setAbierto] = useState(false), [indicaciones, setIndicaciones] = useState("");
   const [estado, setEstado] = useState<"" | "pensando" | "guardando">(""), [error, setError] = useState<Aviso | null>(null);
@@ -75,13 +75,17 @@ export function GenerarConIA({ apuId, apuUnidad, tieneRenglones, uso: usoInicial
   const elegida = (t: string) => lineas.includes(t);
   const alternar = (t: string) => setIndicaciones((elegida(t) ? lineas.filter(l => l !== t) : [...lineas, t]).join("\n"));
 
+  // Lo que la matriz ya tiene sale desmarcado, para no cobrarlo doble
+  const yaEsta = (r: RenglonIA) => actuales.filter(a => a.clave === r.clave && a.esMatriz === r.esMatriz);
+  const aFila = (r: RenglonIA): Fila => ({ ...r, usar: !yaEsta(r).length, texto: String(r.cantidad) });
+
   async function generar() {
     setEstado("pensando"); setError(null); setFilas(null);
     try {
       const res: ResultadoIA = await proponerApu(apuId, indicaciones);
       if (res.uso !== undefined) setUso(res.uso);
       if (!res.ok) { setError({ titulo: res.error, ayuda: res.ayuda }); return; }
-      setFilas(res.renglones.map(x => ({ ...x, usar: true, texto: String(x.cantidad) })));
+      setFilas(res.renglones.map(aFila));
       setFaltantes(res.faltantes); setNotas(res.notas); setSugerencias(res.sugerencias);
     } catch { setError(SIN_CONEXION); }
     finally { setEstado(""); }
@@ -99,7 +103,7 @@ export function GenerarConIA({ apuId, apuUnidad, tieneRenglones, uso: usoInicial
     finally { setEstado(""); }
   }
   const cambia = (i: number, p: Partial<Fila>) => setFilas(fs => fs!.map((f, k) => k === i ? { ...f, ...p } : f));
-  const usados = (filas ?? []).filter(f => f.usar);
+  const usados = (filas ?? []).filter(f => f.usar), repetidos = (filas ?? []).filter(f => yaEsta(f).length).length;
   const ocupado = estado !== "", sinUso = !!uso?.agotado;
   const cerrar = () => { setAbierto(false); setFilas(null); setError(null); };
 
@@ -124,7 +128,7 @@ export function GenerarConIA({ apuId, apuUnidad, tieneRenglones, uso: usoInicial
     : !filas ? <>
       {/* Antes de generar: solo indicaciones y un botón */}
       <p className="text-sm text-slate-600">La IA arma los renglones usando <b>solo tu catálogo</b>. Tú revisas y nada se guarda hasta que lo confirmes.
-        {tieneRenglones && " Se agregan a los renglones que la matriz ya tiene."}</p>
+        {actuales.length > 0 && " Se agregan a los renglones que la matriz ya tiene; los que se repitan saldrán desmarcados."}</p>
       <Advertencia corta />
       <label className="text-sm block font-medium">¿Algún detalle del concepto? <span className="font-normal text-slate-600">(opcional)</span>
         <textarea value={indicaciones} onChange={e => setIndicaciones(e.target.value)} rows={2} maxLength={1000} className="inp font-normal"
@@ -138,23 +142,25 @@ export function GenerarConIA({ apuId, apuUnidad, tieneRenglones, uso: usoInicial
         <Paso n={1} titulo="Revisa la propuesta" texto="Desmarca lo que no aplique y corrige cantidades si hace falta." />
         <Advertencia />
         {notas && <p className="text-sm text-slate-600"><b>La IA supuso:</b> {notas}</p>}
+        {repetidos > 0 && <p className="text-sm border-l-4 border-amber-500 bg-amber-50 p-2"><b>{repetidos === 1 ? "1 renglón ya está en la matriz y sale desmarcado." : `${repetidos} renglones ya están en la matriz y salen desmarcados.`}</b> Si los marcas, se suman a lo que ya tienes y se cobran además de eso.</p>}
         {!filas.length ? <p className="text-sm bg-paper p-2">La IA no encontró insumos adecuados en tu catálogo. Agrega los que faltan en el paso 2.</p> :
         <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr><th className="th w-8"><span className="sr-only">Usar</span></th><th className="th">Clave</th><th className="th">Descripción</th>
           <th className="th text-right">Cantidad por {apuUnidad}</th><th className="th text-right">Precio</th><th className="th text-right">Importe</th></tr></thead>
-          <tbody>{filas.map((f, i) => <tr key={i} className={f.usar ? "" : "opacity-50"}>
+          <tbody>{filas.map((f, i) => { const ya = yaEsta(f); return (<tr key={i} className={ya.length ? "bg-amber-50" : f.usar ? "" : "opacity-50"}>
             <td className="td"><input type="checkbox" checked={f.usar} onChange={e => cambia(i, { usar: e.target.checked })} aria-label={`Usar ${f.clave}`} /></td>
             <td className="td whitespace-nowrap">{f.clave}<div className="text-xs text-slate-600">{f.esMatriz ? TIPOS_APU[f.tipo] : TIPOS[f.tipo]}</div></td>
-            <td className="td">{f.descripcion}<div className="text-xs text-slate-600">{f.justificacion}</div></td>
+            <td className="td">{f.descripcion}<div className="text-xs text-slate-600">{f.justificacion}</div>
+              {ya.length > 0 && <div className="text-xs text-amber-900 mt-1 flex items-start gap-1"><IconAlert />Ya está en la matriz con {Number(ya.reduce((s, a) => s + a.cantidad, 0).toFixed(6))} {f.unidad}/{apuUnidad}{ya.length > 1 && ` (en ${ya.length} renglones)`}.</div>}</td>
             <td className="td text-right whitespace-nowrap"><input type="number" step="any" min="0" value={f.texto} onChange={e => cambia(i, { texto: e.target.value })} className="inp w-24 text-right" aria-label={`Cantidad de ${f.clave}`} />
               <span className="ml-1 text-xs text-slate-600">{f.unidad}/{apuUnidad}</span></td>
-            <td className="td text-right">{mxn(f.precio)}</td><td className="td text-right">{mxn((Number(f.texto) || 0) * f.precio)}</td></tr>)}</tbody></table></div>}
+            <td className="td text-right">{mxn(f.precio)}</td><td className="td text-right">{mxn((Number(f.texto) || 0) * f.precio)}</td></tr>); })}</tbody></table></div>}
       </div>
 
       {/* Paso 2: completar lo que falta (solo si hay) */}
       {faltantes.length > 0 && <div className="space-y-2">
         <Paso n={2} titulo={`Completa lo que falta (${faltantes.length})`} texto="No está en tu catálogo. Presiona Agregar y escribe el precio: se crea con clave automática y pasa a la tabla de arriba." />
         <ul className="space-y-2">{faltantes.map((f, i) => <FaltanteFila key={`${i}-${f.descripcion}`} f={f} apuUnidad={apuUnidad}
-          onAgregado={renglon => { setFaltantes(fs => fs.filter(x => x !== f)); setFilas(fs => [...(fs ?? []).filter(x => x.clave !== renglon.clave), { ...renglon, usar: true, texto: String(renglon.cantidad) }]); }} />)}</ul>
+          onAgregado={renglon => { setFaltantes(fs => fs.filter(x => x !== f)); setFilas(fs => [...(fs ?? []).filter(x => x.clave !== renglon.clave), aFila(renglon)]); }} />)}</ul>
         <p className="text-xs text-slate-600">Si prefieres, puedes omitirlo o darlo de alta después en <Link className="underline" href="/insumos">Insumos</Link>.</p>
       </div>}
 
