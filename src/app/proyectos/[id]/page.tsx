@@ -44,6 +44,7 @@ export default async function ProyectoDetalle({ params, searchParams }: { params
           <p className="text-sm text-slate-600">{[p.cliente && `Cliente: ${p.cliente}`, p.ubicacion, fechaMx(p.fecha)].filter(Boolean).join(" · ")}</p></div>
         <div className="flex flex-wrap gap-2">
           <ElegirEmpresa href={`${volver}/imprimir`} texto="Descargar PDF" membretes={membretes} principal />
+          {conceptos.length > 0 && <Link className="btn2" href={`${volver}/explosion`} title="Todo el material y la mano de obra que necesita la obra">Explosión de insumos</Link>}
           <Link className="btn2" href="/proyectos">Volver a presupuestos</Link></div>
       </div>}
 
