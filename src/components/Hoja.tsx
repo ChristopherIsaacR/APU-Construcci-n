@@ -3,10 +3,10 @@ import type { Membrete } from "@/lib/membretes";
 
 // Hoja carta membretada: logo y datos arriba, recuadro con el título, contenido y pie en todas las páginas.
 // La tabla exterior solo reserva el espacio de arriba y del pie en cada página impresa (el navegador repite thead y tfoot).
-export function Hoja({ m, titulo, datos, fecha, children }: { m: Membrete; titulo: string; datos: ReactNode; fecha: string; children: ReactNode }) {
-  return (<article className="hoja relative bg-white border border-line max-w-[216mm] mx-auto text-[12px] leading-snug">
+export function Hoja({ m, titulo, datos, fecha, horizontal, children }: { horizontal?: boolean; m: Membrete; titulo: string; datos: ReactNode; fecha: string; children: ReactNode }) {
+  return (<article className={`hoja relative bg-white border border-line ${horizontal ? "max-w-[279mm]" : "max-w-[216mm]"} mx-auto text-[12px] leading-snug`}>
     {/* Sin margen de página: el navegador no agrega la dirección web ni la hora; los márgenes los pone la hoja */}
-    <style>{"@page{size:letter;margin:0}"}</style>
+    <style>{`@page{size:letter${horizontal ? " landscape" : ""};margin:0}`}</style>
     <table className="hoja-marco w-full"><thead><tr><td className="h-[10mm]" /></tr></thead>
       <tbody><tr><td className="px-[14mm]">
         <div className="flex items-center justify-between gap-6 pb-3 border-b-4" style={{ borderColor: m.color }}>

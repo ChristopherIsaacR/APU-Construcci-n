@@ -51,6 +51,7 @@ export default async function ProyectoDetalle({ params, searchParams }: { params
           <ElegirEmpresa href={`${volver}/imprimir`} texto="Descargar PDF" membretes={membretes} principal />
           {conceptos.length > 0 && <a className="btn2" href={`${volver}/excel`} title="El presupuesto en Excel, con fórmulas para que puedas ajustarlo"><IconDown />Descargar Excel</a>}
           {conceptos.length > 0 && <Link className="btn2" href={`${volver}/explosion`} title="Todo el material y la mano de obra que necesita la obra">Explosión de insumos</Link>}
+          {conceptos.length > 0 && <Link className="btn2" href={`${volver}/programa`} title="Cuándo se hace cada parte de la obra y cuánto dinero se ejecuta por mes, quincena o semana">Programa de obra</Link>}
           {edita && conceptos.length > 0 && <Link className="btn2" href={`${volver}/indirectos`} title="Calcula qué porcentaje cargar por la oficina, el residente y los gastos de la obra">Indirectos</Link>}
           <Link className="btn2" href="/proyectos">Volver a presupuestos</Link></div>
       </div>}
