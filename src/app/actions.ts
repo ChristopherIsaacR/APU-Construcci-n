@@ -552,6 +552,7 @@ const FALLA_ENTREGA: Record<string, Falla> = {
   sin_permiso: { ok: false, error: "No tienes permiso para entregar o reabrir presupuestos.", ayuda: "Pide a un administrador de tu empresa que te dé permiso de edición." },
   ya_entregado: { ok: false, error: "Este presupuesto ya estaba marcado como entregado.", ayuda: "Recarga la página para verlo al día." },
   sin_conceptos: { ok: false, error: "El presupuesto no tiene conceptos.", ayuda: "Agrega al menos uno antes de entregarlo." },
+  tiene_estimaciones: { ok: false, error: "No se puede reabrir: esta obra ya tiene estimaciones.", ayuda: "Se cobraron con estos precios. Para reabrirlo tendrías que eliminar primero sus estimaciones." },
   presupuesto_cambio: { ok: false, error: "No se marcó: un precio o una cantidad cambió en este momento.", ayuda: "Recarga la página, revisa el total y vuelve a intentar." },
 };
 const fallaEntrega = (donde: string, e: { code?: string; message: string }): Falla => {
