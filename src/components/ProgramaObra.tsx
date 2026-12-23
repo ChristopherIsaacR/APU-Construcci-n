@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { guardarPrograma } from "@/app/proyectos/[id]/programa/actions";
 import { mxn } from "@/lib/fmt";
@@ -82,7 +83,7 @@ export function ProgramaObra({ projectId, grupos, inicial, version: v0, edita, m
       {error && <div role="alert" className="border-l-4 border-red-700 bg-red-50 p-3 text-sm"><b className="text-red-800">{error.error}</b>{error.ayuda && <p>{error.ayuda}</p>}</div>}
       {listo && <p role="status" className="border-l-4 border-green-700 bg-green-50 p-3 text-sm flex gap-2"><span className="text-green-700 shrink-0"><IconCheck /></span>Programa guardado. Ya puedes descargarlo en PDF.</p>}
       <div className="flex flex-wrap items-center gap-3">{edita && <button type="button" className="btn" disabled={ocupado || !sucio || !!plazo || p.malas.length > 0} onClick={guardar}>{ocupado ? "Guardando…" : "Guardar programa"}</button>}
-        {sucio ? <span className="text-sm text-slate-600">{plazo ?? (p.malas.length ? "Corrige las fechas marcadas en rojo para poder guardar." : "Tienes cambios sin guardar. Guárdalos para descargar el PDF.")}</span> : version > 0 && tiene && <ElegirEmpresa href={`/proyectos/${projectId}/programa/imprimir`} texto="Descargar PDF" membretes={membretes} />}</div></section>
+        {sucio ? <span className="text-sm text-slate-600">{plazo ?? (p.malas.length ? "Corrige las fechas marcadas en rojo para poder guardar." : "Tienes cambios sin guardar. Guárdalos para descargar el PDF.")}</span> : version > 0 && tiene && <><ElegirEmpresa href={`/proyectos/${projectId}/programa/imprimir`} texto="Descargar PDF" membretes={membretes} /><Link className="btn2" href={`/proyectos/${projectId}/programa/suministros`}>Ver materiales, mano de obra y maquinaria</Link></>}</div></section>
 
     <dialog ref={dlg} className="dlg" aria-labelledby="reproponer"><div className="p-5 space-y-4 max-w-md"><h2 id="reproponer" className="font-bold text-lg">¿Cambiar todas las fechas?</h2>
       <p className="text-sm">Se reemplazan las que ya pusiste por una propuesta nueva. No se guarda hasta que presiones Guardar programa.</p>

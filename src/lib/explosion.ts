@@ -10,9 +10,9 @@ export type Matriz = { clave: string; tipo: string; herramienta_pct: number; seg
 export type Renglon = Insumo & { cantidad: number; importe: number; pct: number };
 type Unitario = { ins: Map<string, number>; herr: number; seg: number; cd: number };
 
-export function explosionar(items: { apu_id: string; cantidad: number }[], matrices: Map<string, Matriz>) {
+// Lo que lleva UNA unidad de cada matriz, ya desglosada. `catalogo` se va llenando con los insumos que aparecen.
+export function desglosador(matrices: Map<string, Matriz>) {
   const catalogo = new Map<string, Insumo>(), hechas = new Map<string, Unitario>();
-  // Insumos y cargos para UNA unidad de la matriz
   const unitario = (id: string, camino: string[] = []): Unitario => {
     const lista = hechas.get(id);
     if (lista) return lista;
@@ -37,6 +37,11 @@ export function explosionar(items: { apu_id: string; cantidad: number }[], matri
     hechas.set(id, u);
     return u;
   };
+  return { catalogo, unitario };
+}
+
+export function explosionar(items: { apu_id: string; cantidad: number }[], matrices: Map<string, Matriz>) {
+  const { catalogo, unitario } = desglosador(matrices);
   const cant = new Map<string, number>();
   let herr = 0, seg = 0;
   for (const it of items) {
@@ -72,12 +77,13 @@ export async function cargarExplosion(sb: SB, id: string): Promise<(NonNullable<
   return x && { ...x, entrega: null };
 }
 
-export async function calcularExplosion(sb: SB, id: string) {
+// Los conceptos de una obra y las matrices que usan, con todo lo que tengan dentro
+export async function leerMatrices(sb: SB, id: string) {
   const { data: p, error } = await sb.from("projects").select("*").eq("id", id).maybeSingle();
   if (error) throw new Error(error.message);
   if (!p) return null;
-  const items = (await todas<{ apu_id: string; cantidad: number; importe: number }>((a, b) => sb.from("presupuesto_importes").select("id,apu_id,cantidad,importe").eq("project_id", id).order("id").range(a, b)))
-    .map(i => ({ apu_id: i.apu_id, cantidad: Number(i.cantidad), importe: Number(i.importe) }));
+  const items = (await todas<{ id: string; apu_id: string; cantidad: number; importe: number }>((a, b) => sb.from("presupuesto_importes").select("id,apu_id,cantidad,importe").eq("project_id", id).order("id").range(a, b)))
+    .map(i => ({ id: i.id, apu_id: i.apu_id, cantidad: Number(i.cantidad), importe: Number(i.importe) }));
 
   // Baja nivel por nivel: conceptos → básicos y cuadrillas → lo que tengan dentro
   const matrices = new Map<string, Matriz>();
@@ -99,8 +105,15 @@ export async function calcularExplosion(sb: SB, id: string) {
     const pedidas = new Set(faltan);
     faltan = [...new Set(res.flatMap(r => r.ls.map(l => l.sub_apu_id as string | null)).filter((s): s is string => !!s && !matrices.has(s) && !pedidas.has(s)))];
   }
+  return { proyecto: p as Proyecto, items, matrices };
+}
+
+export async function calcularExplosion(sb: SB, id: string) {
+  const x = await leerMatrices(sb, id);
+  if (!x) return null;
+  const { proyecto, items, matrices } = x;
   const vacias = [...matrices.values()].filter(m => !m.lineas.length).map(m => m.clave).sort();
-  return { proyecto: p as Proyecto, conceptos: items.length, vacias, venta: items.reduce((s, i) => s + i.importe, 0), ...explosionar(items, matrices) };
+  return { proyecto, conceptos: items.length, vacias, venta: items.reduce((s, i) => s + i.importe, 0), ...explosionar(items, matrices) };
 }
 
 // Cantidad legible: 2 decimales, o 4 si es menor a 1 (0.0125)

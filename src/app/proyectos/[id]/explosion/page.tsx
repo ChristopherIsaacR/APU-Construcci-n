@@ -25,7 +25,8 @@ export default async function Explosion({ params }: { params: Promise<{ id: stri
         {e.entrega && <p className="text-sm text-green-900 font-medium">Entregado el {fechaEntrega(e.entrega.created_at)}: usa las cantidades y los precios de ese día.</p>}</div>
       <div className="flex flex-wrap gap-2">
         {renglones.length > 0 && <><ElegirEmpresa href={`${base}/imprimir`} texto="Descargar PDF" membretes={membretes} principal />
-          <a href={`${base}/excel`} className="btn2"><IconDown />Descargar para Excel</a></>}
+          <a href={`${base}/excel`} className="btn2"><IconDown />Descargar para Excel</a>
+          <Link className="btn2" href={`/proyectos/${id}/programa/suministros`} title="Cuánto se necesita en cada periodo, según el programa de obra">Ver por periodo</Link></>}
         <Link className="btn2" href={`/proyectos/${id}`}>Volver al presupuesto</Link></div>
     </div>
 

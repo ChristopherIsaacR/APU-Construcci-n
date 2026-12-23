@@ -28,7 +28,7 @@ export function periodos(de: number, a: number, tipo: Periodo): Tramo[] {
   return r;
 }
 
-export type FilaPrograma = { id: string; clave: string; descripcion: string; unidad: string; cantidad: number; importe: number; de?: number; a?: number; dias: number; montos: number[] };
+export type FilaPrograma = { id: string; clave: string; descripcion: string; unidad: string; cantidad: number; importe: number; de?: number; a?: number; dias: number; montos: number[]; partes: number[] }; // partes: qué fracción del concepto se hace en cada periodo
 export type GrupoPrograma = { id: string | null; nombre: string; subtotal: number; de?: number; a?: number; parejo: boolean; montos: number[]; filas: FilaPrograma[] }; // parejo: todos sus conceptos llevan las mismas fechas
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const suma = (filas: number[][], n: number) => Array.from({ length: n }, (_, i) => r2(filas.reduce((s, f) => s + (f[i] ?? 0), 0)));
@@ -45,11 +45,11 @@ export function calcularPrograma(grupos: Grupo[], d: DatosPrograma) {
   const salida: GrupoPrograma[] = grupos.filter(g => g.conceptos.length).map(g => {
     const filas = g.conceptos.map((c): FilaPrograma => {
       const x = rangos.get(c.id), base = { id: c.id, clave: c.clave, descripcion: c.descripcion, unidad: c.unidad, cantidad: c.cantidad, importe: c.importe };
-      if (!x || !largo) return { ...base, dias: 0, montos: ps.map(() => 0) };
+      if (!x || !largo) return { ...base, dias: 0, montos: ps.map(() => 0), partes: ps.map(() => 0) };
       const dias = cuenta(x.de, x.a), total = dias || x.a - x.de + 1; // si solo cae en días de descanso, se reparte entre los días naturales
-      let antes = 0; // se redondea el acumulado: así los periodos suman exactamente el importe
-      const montos = ps.map(p => { const hasta = Math.min(p.a, x.a), hechos = hasta < x.de ? 0 : dias ? cuenta(x.de, hasta) : hasta - x.de + 1, acum = r2(c.importe * hechos / total), m = r2(acum - antes); antes = acum; return m; });
-      return { ...base, de: x.de, a: x.a, dias, montos };
+      let antes = 0, previos = 0; const partes: number[] = []; // se redondea el acumulado: así los periodos suman exactamente el importe
+      const montos = ps.map(p => { const hasta = Math.min(p.a, x.a), hechos = hasta < x.de ? 0 : dias ? cuenta(x.de, hasta) : hasta - x.de + 1, acum = r2(c.importe * hechos / total), m = r2(acum - antes); antes = acum; partes.push((hechos - previos) / total); previos = hechos; return m; });
+      return { ...base, de: x.de, a: x.a, dias, montos, partes };
     });
     const con = filas.filter(f => f.de !== undefined);
     return { id: g.id, nombre: g.nombre, subtotal: g.subtotal, filas, montos: suma(filas.map(f => f.montos), ps.length), parejo: con.length === filas.length && filas.every(f => f.de === filas[0].de && f.a === filas[0].a),
