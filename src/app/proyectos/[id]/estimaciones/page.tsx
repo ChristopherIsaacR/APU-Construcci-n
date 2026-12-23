@@ -26,8 +26,8 @@ export default async function Estimaciones({ params }: { params: Promise<{ id: s
       <div><h1 className="text-2xl font-bold">Estimaciones</h1><p className="font-medium">{p.proyecto.nombre}</p>
         <p className="text-sm text-slate-600 max-w-2xl">Lo que le cobras al cliente conforme avanza la obra, con los precios que ya le entregaste.</p></div>
       <Link href={`/proyectos/${id}`} className="btn2">Volver al presupuesto</Link></div>
-    {error ? <div role="alert" className="border-l-4 border-red-700 bg-white p-3 text-sm">{faltaMigracion(error)
-        ? <><b className="text-red-800">Falta un paso en la base de datos.</b><p>Corre la migración <b>0014_estimaciones.sql</b> en el editor SQL de Supabase y recarga esta página.</p></>
+    {error ? <div role="alert" className="border-l-4 border-red-700 bg-white p-3 text-sm">{faltaMigracion(error) || error.code === "42703"
+        ? <><b className="text-red-800">Falta un paso en la base de datos.</b><p>Corre la migración <b>{error.code === "42703" ? "0015_generadores.sql" : "0014_estimaciones.sql"}</b> en el editor SQL de Supabase y recarga esta página.</p></>
         : <><b className="text-red-800">No se pudieron leer las estimaciones.</b><p>Recarga la página. Si sigue igual, avisa al desarrollador.</p></>}</div>
     : !p.entrega ? <div className="border-l-4 border-amber-500 bg-amber-50 p-3 text-sm"><b>Primero marca el presupuesto como entregado.</b><p>Así se guardan los precios que aceptó el cliente y todas las estimaciones se cobran con esos mismos precios. El botón está en <Link className="underline" href={`/proyectos/${id}`}>el presupuesto</Link>.</p></div>
     : <>

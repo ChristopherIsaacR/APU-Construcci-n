@@ -1,11 +1,12 @@
 // Estimaciones: lo que se cobra conforme avanza la obra, con los precios del presupuesto entregado.
 // El anticipo se descuenta en la misma proporción en que se dio y al terminar se liquida lo que falte (art. 143 del Reglamento de la LOPSRM).
 import type { Concepto } from "./presupuesto";
+import type { Generadores } from "./generadores";
 import { dia, fechaOk, habil, type DatosPrograma } from "./programa";
 
 export type Retencion = { nombre: string; tipo: "pct" | "monto"; valor: number }; // pct: sobre lo ejecutado en la estimación, sin IVA
 export type Condiciones = { anticipo_pct: number; retenciones: Retencion[] };
-export type Estimacion = { id: string; numero: number; de: string; a: string; cantidades: Record<string, number>; condiciones: Condiciones; version: number; pagada_at: string | null };
+export type Estimacion = { id: string; numero: number; de: string; a: string; cantidades: Record<string, number>; generadores: Generadores; condiciones: Condiciones; version: number; pagada_at: string | null };
 
 export type FilaEst = Concepto & { anterior: number; actual: number; acumulada: number; falta: number; importeActual: number; importeAcumulado: number };
 const r2 = (n: number) => Math.round((n + Number.EPSILON * Math.sign(n)) * 100) / 100, r4 = (n: number) => Math.round(n * 1e4) / 1e4;
