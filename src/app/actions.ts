@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { ctx } from "@/lib/org";
 import { calcularPresupuesto } from "@/lib/presupuesto";
 import { calcularExplosion, todas } from "@/lib/explosion";
+import { calcularFsr, type DatosFsr } from "@/lib/fsr";
 import { MAX_CONCEPTOS, mismaUnidad, unidadBase, type MatrizCat } from "@/lib/catalogo";
 import { faltaMigracion } from "@/lib/entrega";
 const num = (max = 1e9) => z.coerce.number().min(0).max(max);
@@ -503,6 +504,47 @@ export async function deshacerPrecios(id: string): Promise<ResultadoPrecios> {
     recalcular();
     return { ok: true, n: Number(data), total: Number(a?.n ?? data) };
   } catch (e) { return fallaPrecios("deshacer", e instanceof Error ? e.message : String(e)); }
+}
+
+// ---------- Factor de salario real ----------
+const FALLA_FSR: Record<string, Falla> = {
+  sin_permiso: { ok: false, error: "No tienes permiso para cambiar el FSR.", ayuda: "Pide a un administrador de tu empresa que te dé permiso de edición." },
+  salarios_cambiaron: { ok: false, error: "No se cambió ningún FSR: alguien modificó un salario mientras revisabas.", ayuda: "Recarga la página y vuelve a hacerlo con los salarios de ahora." },
+  ya_deshecho: { ok: false, error: "Este cálculo ya se había deshecho.", ayuda: "Recarga la página para ver el historial al día." },
+  no_es_el_ultimo: { ok: false, error: "Solo se puede deshacer el último cálculo.", ayuda: "Recarga la página: hay uno más reciente que debes deshacer primero." },
+};
+const fallaFsr = (donde: string, e: { code?: string; message: string }): Falla => {
+  const conocida = Object.keys(FALLA_FSR).find(x => e.message.includes(x));
+  if (conocida) return FALLA_FSR[conocida];
+  console.error(`[FSR] ${donde}:`, e.message);
+  if (faltaMigracion(e)) return { ok: false, error: "Falta un paso en la base de datos.", ayuda: "Corre el archivo 0010_fsr.sql en el editor SQL de Supabase y vuelve a intentar." };
+  return { ...FALLA_GENERAL, error: "No se cambió ningún FSR." };
+};
+const dias = num(365);
+const datosFsr = z.object({ anio: z.number().int().min(2023).max(2100), zona: z.enum(["general", "frontera"]), salario_minimo: num(1e5).positive(), uma: num(1e5).positive(), prima_riesgo: num(15),
+  aguinaldo: dias, vacaciones: dias, prima_vacacional: num(500), descanso: dias, festivos: dias, costumbre: dias, otros: dias });
+// El factor se calcula aquí, no se recibe de la pantalla. La base comprueba que salario y factor sigan como el usuario los vio.
+export async function aplicarFsr(entrada: DatosFsr, trabajadores: { id: string; precio: number; fsr: number }[]): Promise<{ ok: true; n: number } | Falla> {
+  const c = await ctx(); // fuera del try: si la sesión venció, manda a iniciar sesión
+  if (!c.org || !c.canWrite) return FALLA_FSR.sin_permiso;
+  const d = datosFsr.safeParse(entrada), t = z.array(z.object({ id: z.string().uuid(), precio: num().positive(), fsr: num(5) })).min(1).max(5000).safeParse(trabajadores);
+  if (!d.success || !t.success) return { ok: false, error: "Uno de los datos no es válido.", ayuda: "Revisa que no falte ningún número y que los días no pasen de 365." };
+  const cambios = t.data.map(x => ({ id: x.id, precio: x.precio, antes: x.fsr, despues: calcularFsr(x.precio, d.data).fsr }));
+  if (cambios.some(x => !(x.despues >= 1 && x.despues <= 5))) return { ok: false, error: "Con estos datos el factor no es válido.", ayuda: "Revisa los días no trabajados: son demasiados." };
+  const { data, error } = await c.sb.rpc("aplicar_fsr", { p_org: c.org, p_datos: d.data, p_cambios: cambios });
+  if (error) return fallaFsr("aplicar", error);
+  recalcular();
+  return { ok: true, n: Number(data) };
+}
+export async function deshacerFsr(id: string): Promise<{ ok: true; n: number } | Falla> {
+  const c = await ctx();
+  if (!c.org || !c.canWrite) return FALLA_FSR.sin_permiso;
+  const u = z.string().uuid().safeParse(id);
+  if (!u.success) return FALLA_GENERAL;
+  const { data, error } = await c.sb.rpc("deshacer_fsr", { p_id: u.data });
+  if (error) return fallaFsr("deshacer", error);
+  recalcular();
+  return { ok: true, n: Number(data) };
 }
 
 // ---------- Presupuesto entregado ----------
