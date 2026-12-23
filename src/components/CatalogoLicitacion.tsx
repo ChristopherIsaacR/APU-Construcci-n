@@ -92,7 +92,7 @@ export function CatalogoLicitacion({ matrices, uso: usoInicial }: { matrices: Ma
         conceptos: incluidos.map(i => { const m = matrizDe(i), p = cs[i].partida; return { ...(m ? { apu_id: m.id } : { clave: destinos[i].nueva }), cantidad: cs[i].cantidad, partida: p === null ? null : usadas.indexOf(p) + 1, clave_cliente: cs[i].clave.slice(0, 40), descripcion_cliente: cs[i].descripcion }; }) });
       if (!x.ok) { setError(x); setEstado(""); return; }
       r.push(`/proyectos/${x.id}`); // sigue ocupado hasta que cambia la página, para no crear dos
-    } catch { setError({ error: "No hubo respuesta del servidor.", ayuda: "Antes de reintentar, revisa en «Presupuestos» si ya se creó, para no duplicarlo." }); setEstado(""); }
+    } catch { setError({ error: "No hubo respuesta del servidor.", ayuda: "Antes de reintentar, revisa en «Obras» si ya se creó, para no duplicarlo." }); setEstado(""); }
   }
 
   const ancho = Math.min(40, celdas.slice(0, 60).reduce((m, f) => Math.max(m, f?.length ?? 0), 0));

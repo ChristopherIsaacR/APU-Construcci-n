@@ -15,6 +15,6 @@ export default async function ImportarCatalogo() {
   return <div className="space-y-5">
     <div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-2xl font-bold">Presupuesto desde un catálogo</h1>
       <p className="text-sm text-slate-600 max-w-2xl">Sube el Excel de conceptos que te dio el cliente. La app encuentra las partidas, los conceptos y las cantidades; tú revisas y nada se guarda hasta que lo confirmes.</p></div>
-      <Link className="btn2" href="/proyectos">Volver a presupuestos</Link></div>
+      <Link className="btn2" href="/">Volver a obras</Link></div>
     <CatalogoLicitacion matrices={matrices} uso={uso} /></div>;
 }

@@ -6,7 +6,7 @@ import { copiaEntregada, type Entrega } from "./entrega";
 type SB = Awaited<ReturnType<typeof ctx>>["sb"];
 
 export type Insumo = { id: string; clave: string; descripcion: string; unidad: string; tipo: string; precio: number }; // precio: mano de obra ya con FSR
-export type Matriz = { clave: string; tipo: string; herramienta_pct: number; seguridad_pct: number; lineas: { cantidad: number; ins?: Insumo; sub?: string }[] };
+export type Matriz = { clave: string; descripcion?: string; unidad?: string; tipo: string; herramienta_pct: number; seguridad_pct: number; lineas: { cantidad: number; ins?: Insumo; sub?: string }[] };
 export type Renglon = Insumo & { cantidad: number; importe: number; pct: number };
 type Unitario = { ins: Map<string, number>; herr: number; seg: number; cd: number };
 
@@ -92,13 +92,13 @@ export async function leerMatrices(sb: SB, id: string) {
     const lotes = Array.from({ length: Math.ceil(faltan.length / 100) }, (_, k) => faltan.slice(k * 100, k * 100 + 100));
     const res = await Promise.all(lotes.map(async ids => {
       const [{ data: as, error: e }, ls] = await Promise.all([
-        sb.from("apus").select("id,clave,tipo,herramienta_pct,seguridad_pct").in("id", ids),
+        sb.from("apus").select("id,clave,descripcion,unidad,tipo,herramienta_pct,seguridad_pct").in("id", ids),
         todas<any>((a, b) => sb.from("apu_lines").select("id,apu_id,cantidad,sub_apu_id,ins:insumos(id,clave,descripcion,unidad,tipo,precio,fsr)").in("apu_id", ids).order("id").range(a, b))]);
       if (e) throw new Error(e.message);
       return { as: as ?? [], ls };
     }));
     for (const { as, ls } of res) {
-      for (const a of as) matrices.set(a.id, { clave: a.clave, tipo: a.tipo, herramienta_pct: Number(a.herramienta_pct), seguridad_pct: Number(a.seguridad_pct), lineas: [] });
+      for (const a of as) matrices.set(a.id, { clave: a.clave, descripcion: a.descripcion, unidad: a.unidad, tipo: a.tipo, herramienta_pct: Number(a.herramienta_pct), seguridad_pct: Number(a.seguridad_pct), lineas: [] });
       for (const l of ls) matrices.get(l.apu_id)?.lineas.push({ cantidad: Number(l.cantidad), sub: l.sub_apu_id ?? undefined,
         ins: l.ins ? { id: l.ins.id, clave: l.ins.clave, descripcion: l.ins.descripcion, unidad: l.ins.unidad, tipo: l.ins.tipo, precio: Number(l.ins.precio) * (l.ins.tipo === "mano_obra" ? Number(l.ins.fsr ?? 1) : 1) } : undefined });
     }

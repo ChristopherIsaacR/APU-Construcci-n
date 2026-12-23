@@ -50,11 +50,12 @@ export default async function ProyectoDetalle({ params, searchParams }: { params
         <div className="flex flex-wrap gap-2">
           <ElegirEmpresa href={`${volver}/imprimir`} texto="Descargar PDF" membretes={membretes} principal />
           {conceptos.length > 0 && <a className="btn2" href={`${volver}/excel`} title="El presupuesto en Excel, con fórmulas para que puedas ajustarlo"><IconDown />Descargar Excel</a>}
+          {conceptos.length > 0 && <Link className="btn2" href={`${volver}/analisis`} title="Las matrices de esta obra, con lo que lleva cada una">Análisis</Link>}
           {conceptos.length > 0 && <Link className="btn2" href={`${volver}/explosion`} title="Todo el material y la mano de obra que necesita la obra">Explosión de insumos</Link>}
           {conceptos.length > 0 && <Link className="btn2" href={`${volver}/programa`} title="Cuándo se hace cada parte de la obra y cuánto dinero se ejecuta por mes, quincena o semana">Programa de obra</Link>}
           {conceptos.length > 0 && <Link className="btn2" href={`${volver}/estimaciones`} title="Lo que le cobras al cliente conforme avanza la obra">Estimaciones</Link>}
           {edita && conceptos.length > 0 && <Link className="btn2" href={`${volver}/indirectos`} title="Calcula qué porcentaje cargar por la oficina, el residente y los gastos de la obra">Indirectos</Link>}
-          <Link className="btn2" href="/proyectos">Volver a presupuestos</Link></div>
+          <Link className="btn2" href="/">Volver a obras</Link></div>
       </div>}
 
     {entrega ? <div role="status" className="border-l-4 border-green-700 bg-green-50 p-3 text-sm flex flex-wrap items-center justify-between gap-3">
@@ -156,6 +157,6 @@ export default async function ProyectoDetalle({ params, searchParams }: { params
         <tr><td colSpan={5} className="pt-1 text-right font-bold">Total del presupuesto</td><td className="pt-1 text-right font-bold">{mxn(total)}</td><td /></tr>
       </tfoot></table></div>}
 
-    {edita && <div className="pt-2"><DelBtn tabla="projects" id={id} volver="/proyectos" texto="Eliminar presupuesto" que="este presupuesto" /></div>}
+    {edita && <div className="pt-2"><DelBtn tabla="projects" id={id} volver="/" texto="Eliminar presupuesto" que="este presupuesto" /></div>}
   </div>;
 }
