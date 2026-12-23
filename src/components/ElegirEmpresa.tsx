@@ -1,22 +1,45 @@
 "use client";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type { Membrete } from "@/lib/membretes";
-import { IconPrint } from "./icons";
-// Botón de PDF: si hay varias hojas membretadas, pregunta en cuál antes de abrir la versión para imprimir
-export function ElegirEmpresa({ href, texto, membretes, principal }: { href: string; texto: string; membretes: Pick<Membrete, "clave" | "corto" | "logo">[]; principal?: boolean }) {
+import { IconPrint, IconSave } from "./icons";
+type Hoja = Pick<Membrete, "clave" | "corto" | "logo">;
+// Botón de PDF: pregunta en hoja de qué empresa y si se guarda como archivo o se imprime
+export function ElegirEmpresa({ href, texto, membretes, principal }: { href: string; texto: string; membretes: Hoja[]; principal?: boolean }) {
   const dlg = useRef<HTMLDialogElement>(null);
-  const clase = principal ? "btn inline-flex items-center gap-1.5" : "btn2";
-  if (membretes.length < 2) return <a href={href} target="_blank" className={clase}><IconPrint />{texto}</a>;
+  const [creando, setCreando] = useState<string | null>(null), [error, setError] = useState<{ error: string; ayuda?: string } | null>(null);
+  const varias = membretes.length > 1, hojas: (Hoja | null)[] = membretes.length ? membretes : [null];
+
+  async function guardar(empresa?: string) {
+    setCreando(empresa ?? ""); setError(null);
+    try {
+      const r = await fetch("/pdf", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ruta: href, empresa }) });
+      if (r.redirected) { setError({ error: "Tu sesión venció.", ayuda: "Recarga la página para iniciar sesión de nuevo." }); return; }
+      if (!r.ok || !r.headers.get("content-type")?.includes("pdf")) {
+        const x = await r.json().catch(() => null);
+        setError(x?.error ? x : { error: "No se pudo crear el PDF.", ayuda: "Vuelve a intentarlo. Si sigue igual, usa Imprimir y elige «Guardar como PDF»." }); return;
+      }
+      const nombre = decodeURIComponent(r.headers.get("content-disposition")?.split("filename*=UTF-8''")[1] ?? "documento.pdf");
+      const url = URL.createObjectURL(await r.blob()), a = document.createElement("a");
+      a.href = url; a.download = nombre; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000); // da tiempo a que el navegador lo guarde
+      dlg.current?.close();
+    } catch { setError({ error: "No hubo respuesta del servidor.", ayuda: "Revisa tu internet y vuelve a intentar." }); } finally { setCreando(null); }
+  }
+
   return (<>
-    <button type="button" className={clase} onClick={() => dlg.current?.showModal()}><IconPrint />{texto}</button>
-    <dialog ref={dlg} className="dlg w-[min(92vw,26rem)]" aria-labelledby="elegir-empresa" onClick={e => { if (e.target === dlg.current) dlg.current?.close(); }}>
+    <button type="button" className={principal ? "btn inline-flex items-center gap-1.5" : "btn2"} onClick={() => { setError(null); dlg.current?.showModal(); }}><IconSave />{texto}</button>
+    <dialog ref={dlg} className="dlg w-[min(92vw,26rem)]" aria-label={texto} onClick={e => { if (e.target === dlg.current) dlg.current?.close(); }}>
       <div className="p-5 space-y-3 text-center">
-        <h2 id="elegir-empresa" className="font-bold text-lg">¿En hoja de qué empresa?</h2>
-        {membretes.map(m => <a key={m.clave} href={`${href}?empresa=${m.clave}`} target="_blank" onClick={() => dlg.current?.close()}
-          className="flex justify-center items-center border border-line rounded-md p-3 hover:border-ink hover:bg-paper focus-visible:outline-2 focus-visible:outline-hard">
+        <h2 className="font-bold text-lg">{varias ? "¿En hoja de qué empresa?" : "¿Guardar o imprimir?"}</h2>
+        {hojas.map(m => { const k = m?.clave ?? ""; return <div key={k} role="group" aria-label={m?.corto} className="border border-line rounded-md p-3 space-y-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={m.logo} alt={m.corto} className="h-11 w-auto max-w-full object-contain" /></a>)}
-        <button type="button" className="px-3 py-1.5 text-slate-600 hover:underline" onClick={() => dlg.current?.close()}>Cancelar</button>
+          {m && <img src={m.logo} alt={m.corto} className="h-11 w-auto max-w-full object-contain mx-auto" />}
+          <div className="flex flex-wrap justify-center gap-2">
+            <button type="button" className="btn inline-flex items-center gap-1.5" disabled={creando !== null} onClick={() => guardar(m?.clave)}><IconSave />{creando === k ? "Creando PDF…" : "Guardar PDF"}</button>
+            <a className="btn2" href={m ? `${href}?empresa=${encodeURIComponent(m.clave)}` : href} target="_blank" onClick={() => dlg.current?.close()}><IconPrint />Imprimir</a></div></div>; })}
+        {creando !== null && <p role="status" className="text-sm text-slate-600">Tarda unos segundos. No cierres la página.</p>}
+        {error && <div role="alert" className="border-l-4 border-red-700 bg-red-50 p-3 text-sm text-left"><b className="text-red-800">{error.error}</b>{error.ayuda && <p>{error.ayuda}</p>}</div>}
+        <button type="button" className="px-3 py-1.5 text-slate-600 hover:underline" onClick={() => dlg.current?.close()}>Cerrar</button>
       </div>
     </dialog></>);
 }
