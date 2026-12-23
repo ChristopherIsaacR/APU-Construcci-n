@@ -18,7 +18,7 @@ export default async function Insumos({ searchParams }: { searchParams: Promise<
   const aqui = "/insumos" + (filtros ? `?${filtros}` : "");
   const conEditar = (id: string) => `/insumos?${new URLSearchParams({ ...(q && { q }), ...(tipo && { tipo }), editar: id })}#i-${id}`;
   return (<div className="space-y-5"><div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-bold">Catálogo de insumos</h1>
-    {canWrite && <div className="flex flex-wrap gap-2"><Link href="/insumos/fsr" className="btn2" title="Cuánto cuesta de verdad la mano de obra, con IMSS, Infonavit y prestaciones">Calcular FSR</Link><Link href="/insumos/precios" className="btn2">Actualizar precios de golpe</Link></div>}</div>
+    {canWrite && <div className="flex flex-wrap gap-2"><Link href="/insumos/fsr" className="btn2" title="Cuánto cuesta de verdad la mano de obra, con IMSS, Infonavit y prestaciones">Calcular FSR</Link><Link href="/insumos/maquinaria" className="btn2" title="Cuánto cuesta cada hora de una máquina, propia o rentada">Costo de maquinaria</Link><Link href="/insumos/precios" className="btn2">Actualizar precios de golpe</Link></div>}</div>
     {error && <p role="alert" className="border-l-4 border-red-700 bg-white p-2 text-red-800">{error.slice(0, 300)}</p>}
     {canWrite && <form action={crearInsumo} autoComplete="off" className="grid sm:grid-cols-7 gap-2 bg-white p-3 border border-line">
       <select name="tipo" className="inp">{Object.entries(TIPOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
