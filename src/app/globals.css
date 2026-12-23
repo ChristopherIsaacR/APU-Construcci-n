@@ -3,7 +3,25 @@ body{background:#f4f5f6;color:#1c2530;font-family:ui-sans-serif,system-ui,sans-s
 td,th{font-variant-numeric:tabular-nums}
 @layer components{
 .inp{@apply border border-line bg-white px-2 py-1.5 rounded-sm w-full focus:outline-2 focus:outline-hard}
-.btn{@apply bg-ink text-white px-3 py-1.5 rounded-sm font-medium hover:bg-black focus-visible:outline-2 focus-visible:outline-hard}
-.btn2{@apply border border-line bg-white px-3 py-1.5 rounded-sm hover:bg-paper}
+.btn{@apply bg-ink text-white px-3 py-1.5 rounded-sm font-medium hover:bg-black focus-visible:outline-2 focus-visible:outline-hard disabled:opacity-50 disabled:cursor-not-allowed}
+.btn2{@apply inline-flex items-center gap-1.5 border border-line bg-white px-3 py-1.5 rounded-sm hover:bg-paper}
 .th{@apply text-left font-medium text-sm text-slate-600 border-b-2 border-ink py-1.5 pr-3}
-.td{@apply border-b border-line py-1.5 pr-3}}
+.td{@apply border-b border-line py-1.5 pr-3}
+.icon-btn{@apply inline-flex items-center justify-center rounded-sm p-1.5 text-slate-700 hover:bg-paper focus-visible:outline-2 focus-visible:outline-hard}
+.btn-danger{@apply inline-flex items-center gap-1.5 bg-red-700 text-white px-3 py-1.5 rounded-sm font-medium hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-hard}
+.dlg{@apply !m-auto rounded-md border border-line shadow-xl p-0 backdrop:bg-black/40}}
+/* Impresión / PDF: solo se imprime la hoja, sin el menú de la app */
+@page{size:letter;margin:12mm 11mm}
+@media print{
+  header,.no-print{display:none!important}
+  body{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  main{max-width:none!important;padding:0!important}
+  .hoja{border:0!important;position:static!important;margin:0!important;max-width:none!important;overflow:hidden!important} /* overflow: evita una última hoja vacía por fracciones de píxel */
+  .hoja-pie{position:fixed!important}  /* fijo = se repite en cada página */
+  thead{display:table-header-group}
+  tfoot{display:table-row-group}       /* los totales salen solo al final… */
+  .hoja-marco>tfoot{display:table-footer-group} /* …y el espacio del pie, en cada página */
+  tr,.sin-corte{break-inside:avoid}
+  .hoja-marco>tbody>tr{break-inside:auto}
+  .con-anterior{break-before:avoid}    /* las firmas no se van solas a otra página */
+}
