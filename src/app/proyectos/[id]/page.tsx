@@ -1,3 +1,4 @@
+import { todas } from "@/lib/explosion";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ctx } from "@/lib/org";
@@ -22,8 +23,8 @@ export default async function ProyectoDetalle({ params, searchParams }: { params
   if (!datos) notFound();
   const { proyecto: p, grupos, partidas, conceptos, subtotal, iva, total, entrega } = datos;
   const edita = canWrite && !entrega; // entregado = solo lectura
-  const [{ data: apus }, membretes, { data: previas }] = await Promise.all([
-    sb.from("apus").select("id,clave,descripcion,unidad").eq("tipo", "concepto").order("clave").limit(1000), cargarMembretes(sb),
+  const [apus, membretes, { data: previas }] = await Promise.all([
+    todas<{ id: string; clave: string; descripcion: string; unidad: string }>((a, b) => sb.from("apus").select("id,clave,descripcion,unidad").eq("tipo", "concepto").order("clave").order("id").range(a, b)), cargarMembretes(sb),
     sb.from("entregas").select("id,created_at,total").eq("project_id", id).not("reabierto_at", "is", null).order("created_at", { ascending: false }).limit(10)]);
   const volver = `/proyectos/${id}`;
   const pendientes = [...new Map(conceptos.filter(c => !(c.pu > 0)).map(c => [c.apu_id, c])).values()];

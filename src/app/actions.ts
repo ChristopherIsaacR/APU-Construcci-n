@@ -8,6 +8,7 @@ import { calcularExplosion, todas } from "@/lib/explosion";
 import { calcularFsr, type DatosFsr } from "@/lib/fsr";
 import { MAX_CONCEPTOS, mismaUnidad, unidadBase, type MatrizCat } from "@/lib/catalogo";
 import { faltaMigracion } from "@/lib/entrega";
+import { planImportacion, type MatrizArchivo } from "@/lib/planImportacion";
 const num = (max = 1e9) => z.coerce.number().min(0).max(max);
 const DESC_APU = 3000; // los conceptos de licitación son largos
 const txt = (max = 300) => z.string().trim().min(1).max(max);
@@ -247,8 +248,8 @@ export async function importarInsumos(filas: unknown[], modo: "actualizar" | "sa
     if (vistas.has(p.data.clave)) { r.errores.push(`Fila ${i + 2}: la clave ${p.data.clave} se repite en el archivo`); return; }
     vistas.add(p.data.clave); validas.push(p.data);
   });
-  const { data: existentes } = await sb.from("insumos").select("clave").eq("org_id", org).in("clave", validas.map(v => v.clave).slice(0, MAX_IMPORT));
-  const ya = new Set(existentes?.map(e => e.clave));
+  const existentes = await todas<{ clave: string }>((a, b) => sb.from("insumos").select("clave").eq("org_id", org).order("clave").range(a, b));
+  const ya = new Set(existentes.map(e => e.clave));
   const aGuardar = validas.filter(v => modo === "actualizar" || !ya.has(v.clave));
   r.omitidos = validas.length - aGuardar.length;
   for (let i = 0; i < aGuardar.length; i += 500) {
@@ -268,50 +269,39 @@ export async function importarMatrices(filas: unknown[], modo: "actualizar" | "s
   const { sb, org } = await w();
   const r: Resumen = { nuevos: 0, actualizados: 0, omitidos: 0, errores: [] };
   if (!Array.isArray(filas) || filas.length > MAX_IMPORT) return { ...r, errores: [`Máximo ${MAX_IMPORT} filas por archivo.`] };
-  type M = { clave: string; descripcion: string; unidad: string; tipo: string; lineas: { clave: string; cantidad: number; fila: number }[] };
-  const mats = new Map<string, M>();
+  const mats = new Map<string, MatrizArchivo>();
   filas.forEach((f, i) => {
     const p = filaMatriz.safeParse(f);
-    if (!p.success) { r.errores.push(`Fila ${i + 2}: ${p.error.issues.map(x => `${x.path.join(".") || "dato"} inválido`).join(", ")}`); return; }
+    if (!p.success) {
+      const falla = `Fila ${i + 2}: ${p.error.issues.map(x => `${x.path.join(".") || "dato"} inválido`).join(", ")}`;
+      const clave = String((f as Record<string, unknown> | null)?.matriz_clave ?? "").trim();
+      if (!clave) { r.errores.push(falla); return; }
+      const m = mats.get(clave) ?? { clave, descripcion: "", unidad: "", tipo: "concepto", lineas: [], fallas: [] };
+      m.fallas.push(falla); mats.set(clave, m); return;
+    }
     const d = p.data;
-    const m = mats.get(d.matriz_clave) ?? { clave: d.matriz_clave, descripcion: d.matriz_descripcion, unidad: d.matriz_unidad, tipo: d.matriz_tipo, lineas: [] };
+    const m = mats.get(d.matriz_clave) ?? { clave: d.matriz_clave, descripcion: d.matriz_descripcion, unidad: d.matriz_unidad, tipo: d.matriz_tipo, lineas: [], fallas: [] };
     mats.set(d.matriz_clave, m);
     if (d.clave) {
-      if (d.cantidad === undefined) r.errores.push(`Fila ${i + 2}: falta la cantidad de ${d.clave}`);
+      if (d.cantidad === undefined) m.fallas.push(`Fila ${i + 2}: falta la cantidad de ${d.clave}`);
       else m.lineas.push({ clave: d.clave, cantidad: d.cantidad, fila: i + 2 });
     }
   });
-  // Matrices existentes; las que se van a crear o reemplazar
-  const { data: exist } = await sb.from("apus").select("id,clave,tipo").eq("org_id", org).in("clave", [...mats.keys()]);
-  const yaApu = new Map(exist?.map(e => [e.clave, e]));
+  const [ins, apus] = await Promise.all([
+    todas<{ clave: string }>((a, b) => sb.from("insumos").select("clave").eq("org_id", org).order("clave").range(a, b)),
+    todas<{ clave: string; tipo: string }>((a, b) => sb.from("apus").select("clave,tipo").eq("org_id", org).order("clave").range(a, b))]);
+  const yaApu = new Map(apus.map(a => [a.clave, a.tipo]));
   const trabajar = [...mats.values()].filter(m => modo === "actualizar" || !yaApu.has(m.clave));
   r.omitidos = mats.size - trabajar.length;
-  if (!trabajar.length) return r;
-  const { data: guardadas, error } = await sb.from("apus")
-    .upsert(trabajar.map(m => ({ org_id: org, clave: m.clave, descripcion: m.descripcion, unidad: m.unidad, tipo: m.tipo })), { onConflict: "org_id,clave" })
-    .select("id,clave,tipo");
-  if (error) return { ...r, errores: [...r.errores, `No se pudieron guardar las matrices: ${error.message}`] };
-  const idDe = new Map(guardadas!.map(g => [g.clave, g]));
-  // Catálogo para resolver claves: insumos primero, luego básicos/cuadrillas
-  const { data: ins } = await sb.from("insumos").select("id,clave").eq("org_id", org).limit(10000);
-  const { data: subs } = await sb.from("apus").select("id,clave,tipo").eq("org_id", org).in("tipo", ["basico", "cuadrilla"]).limit(10000);
-  const insId = new Map(ins?.map(i => [i.clave, i.id])), subId = new Map(subs?.map(s => [s.clave, s.id]));
-  // Primero básicos y cuadrillas, para que los conceptos que los usan ya los encuentren completos
-  const orden = [...trabajar].sort((a, b) => (a.tipo === "concepto" ? 1 : 0) - (b.tipo === "concepto" ? 1 : 0));
-  for (const m of orden) {
-    const g = idDe.get(m.clave)!;
-    if (yaApu.has(m.clave)) await sb.from("apu_lines").delete().eq("apu_id", g.id);   // se reemplazan sus renglones
-    const lineas = m.lineas.flatMap((l): Record<string, string | number>[] => {
-      if (insId.has(l.clave)) return [{ org_id: org, apu_id: g.id, insumo_id: insId.get(l.clave)!, cantidad: l.cantidad }];
-      if (subId.has(l.clave) && l.clave !== m.clave) return [{ org_id: org, apu_id: g.id, sub_apu_id: subId.get(l.clave)!, cantidad: l.cantidad }];
-      r.errores.push(`Fila ${l.fila}: la clave ${l.clave} no existe en insumos ni en básicos/cuadrillas (matriz ${m.clave})`); return [];
-    });
-    if (lineas.length) {
-      const { error: e } = await sb.from("apu_lines").insert(lineas);
-      if (e) r.errores.push(`Matriz ${m.clave}: ${e.message}`);
-    }
-    yaApu.has(m.clave) ? r.actualizados++ : r.nuevos++;
+  const { listas, errores } = planImportacion(trabajar, new Set(ins.map(i => i.clave)), yaApu);
+  r.errores.push(...errores);
+  if (!listas.length) return r;
+  const { error } = await sb.rpc("importar_matrices", { p_org: org, p_matrices: listas });
+  if (error) {
+    r.errores.push(faltaMigracion(error) ? "No se guardó nada. Corre la migración 0016_importar_atomico.sql en Supabase." : `No se guardó ninguna matriz: ${error.message}`);
+    return r;
   }
+  for (const m of listas) yaApu.has(m.clave) ? r.actualizados++ : r.nuevos++;
   revalidatePath("/apus", "layout"); revalidatePath("/proyectos", "layout");
   return r;
 }
@@ -339,13 +329,13 @@ export async function usoIA(): Promise<UsoIA> {
 }
 // Catálogo que ve la IA: insumos (mano de obra ya con FSR) + básicos y cuadrillas con su costo directo
 async function catalogoParaIA(sb: Awaited<ReturnType<typeof ctx>>["sb"], apuId: string, tipo: string) {
-  const [{ data: ins, error: e1 }, { data: subs, error: e2 }] = await Promise.all([
-    sb.from("insumos").select("clave,descripcion,unidad,tipo,precio,fsr").order("clave").limit(3000),
+  const [ins, { data: subs, error: e2 }] = await Promise.all([
+    todas<{ clave: string; descripcion: string; unidad: string; tipo: string; precio: number; fsr: number }>((a, b) => sb.from("insumos").select("clave,descripcion,unidad,tipo,precio,fsr").order("clave").range(a, b)),
     sb.from("apus").select("id,clave,descripcion,unidad,tipo").in("tipo", ["basico", "cuadrilla"]).neq("id", apuId).order("clave").limit(500)]);
-  fail(e1 ?? e2);
+  fail(e2);
   const cds = await Promise.all((subs ?? []).map(s => sb.rpc("apu_costo_directo", { p_apu: s.id })));
   return [
-    ...(ins ?? []).filter(i => tipo !== "cuadrilla" || i.tipo === "mano_obra")
+    ...ins.filter(i => tipo !== "cuadrilla" || i.tipo === "mano_obra").slice(0, 3000)
       .map(i => ({ clave: i.clave, descripcion: i.descripcion, unidad: i.unidad, tipo: i.tipo, esMatriz: false, precio: Number(i.precio) * (i.tipo === "mano_obra" ? Number(i.fsr ?? 1) : 1) })),
     ...(tipo === "cuadrilla" ? [] : (subs ?? []).map((s, k) => ({ clave: s.clave, descripcion: s.descripcion, unidad: s.unidad, tipo: s.tipo, esMatriz: true, precio: Number(cds[k].data ?? 0) }))),
   ];
@@ -445,8 +435,8 @@ export async function agregarFaltante(entrada: { descripcion: string; unidad: st
     const { data: igual } = await sb.from("insumos").select("clave,descripcion,unidad,tipo,precio,fsr").eq("org_id", org).ilike("descripcion", v.descripcion.replace(/[%_\\]/g, "\\$&")).eq("unidad", v.unidad).limit(1).maybeSingle();
     let ins = igual;
     for (let intento = 0; !ins && intento < 3; intento++) {
-      const { data: usadas } = await sb.from("insumos").select("clave").eq("org_id", org).ilike("clave", `${pre}-%`).limit(5000);
-      const max = Math.max(0, ...(usadas ?? []).map(u => Number(u.clave.slice(pre.length + 1))).filter(n => Number.isInteger(n)));
+      const usadas = await todas<{ clave: string }>((a, b) => sb.from("insumos").select("clave").eq("org_id", org).ilike("clave", `${pre}-%`).order("clave").range(a, b));
+      const max = Math.max(0, ...usadas.map(u => Number(u.clave.slice(pre.length + 1))).filter(n => Number.isInteger(n)));
       const clave = `${pre}-${String(max + 1 + intento).padStart(3, "0")}`;
       const { data, error } = await sb.from("insumos").insert({ org_id: org, clave, descripcion: v.descripcion, unidad: v.unidad, tipo: v.tipo, precio: v.precio, fsr: 1 })
         .select("clave,descripcion,unidad,tipo,precio,fsr").single();

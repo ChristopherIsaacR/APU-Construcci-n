@@ -1,3 +1,4 @@
+import { todas } from "@/lib/explosion";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ctx } from "@/lib/org";
@@ -18,9 +19,9 @@ export default async function ApuDetalle({ params, searchParams }: { params: Pro
   const { id } = await params;
   const { error, editar } = await searchParams;
   const { sb, canWrite } = await ctx();
-  const [membretes, { data: ins }, { data: subs }] = await Promise.all([
+  const [membretes, ins, { data: subs }] = await Promise.all([
     cargarMembretes(sb),
-    sb.from("insumos").select("id,clave,descripcion,unidad,precio,tipo,fsr").order("clave").limit(1000),
+    todas<any>((a, b) => sb.from("insumos").select("id,clave,descripcion,unidad,precio,tipo,fsr").order("clave").order("id").range(a, b)),
     sb.from("apus").select("id,clave,descripcion,unidad,tipo").in("tipo", ["basico", "cuadrilla"]).neq("id", id).order("clave").limit(500)]);
   // También se calcula el costo directo de los básicos/cuadrillas que se pueden agregar
   const an = await cargarAnalisis(sb, id, (subs ?? []).map(s => s.id));
@@ -29,7 +30,7 @@ export default async function ApuDetalle({ params, searchParams }: { params: Pro
   const cd = { data: an.cd }, pu = { data: an.pu };
   const SOBRE_PCT = SOBRE.map(([k, t]) => [k, `${t} %`] as const);
   const esCuadrilla = a.tipo === "cuadrilla";
-  const opciones = [...(ins ?? []).filter((i: any) => !esCuadrilla || i.tipo === "mano_obra").map((i: any) => ({ ...i, precio: Number(i.precio) * (i.tipo === "mano_obra" ? Number(i.fsr ?? 1) : 1), esMatriz: false })),
+  const opciones = [...ins.filter((i: any) => !esCuadrilla || i.tipo === "mano_obra").map((i: any) => ({ ...i, precio: Number(i.precio) * (i.tipo === "mano_obra" ? Number(i.fsr ?? 1) : 1), esMatriz: false })),
     ...(esCuadrilla ? [] : (subs ?? []).map(s => ({ ...s, precio: subCd[s.id] ?? 0, esMatriz: true })))];
 
   return (<div className="space-y-5">
