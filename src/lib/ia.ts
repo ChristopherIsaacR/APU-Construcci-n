@@ -182,3 +182,13 @@ export function mensajeErrorIA(e: unknown): MensajeError {
   }
   return { titulo: "Ocurrió un error inesperado al generar el análisis.", ayuda: "Vuelve a intentar. Si se repite, avisa al desarrollador: el detalle quedó registrado en el servidor." };
 }
+
+// ---------- Agente de consultas: la IA solo entiende la pregunta; nunca ve ni escribe precios ----------
+const Consulta = z.object({ intencion: z.enum(["historial", "calcular", "otra"]), concepto: z.string(), proyecto: z.string() });
+export type ConsultaIA = z.infer<typeof Consulta>;
+export const interpretarConsulta = (pregunta: string, anterior: string): Promise<ConsultaIA> => pedirIA({
+  sistema: `Clasificas preguntas sobre cotizaciones de construcción. "historial": cuánto se cotizó o costó antes. "calcular": precio actual o cálculo nuevo. "otra": cualquier otra cosa. "concepto": solo las palabras clave del trabajo (ej. "muro tabique"), o vacío. "proyecto": nombre de la obra, o vacío. Si la pregunta omite concepto u obra porque continúa la consulta anterior, cópialos de ella.`,
+  referencia: "", pedido: `Consulta anterior: ${anterior || "ninguna"}\nPregunta: ${pregunta}`, zod: Consulta,
+  esquema: { type: "object", additionalProperties: false, required: ["intencion", "concepto", "proyecto"],
+    properties: { intencion: { type: "string", enum: ["historial", "calcular", "otra"] }, concepto: { type: "string" }, proyecto: { type: "string" } } },
+});
