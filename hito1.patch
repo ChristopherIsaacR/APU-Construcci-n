@@ -1,0 +1,276 @@
+diff --git a/src/app/actions.ts b/src/app/actions.ts
+index 647a989..e2a10a9 100644
+--- a/src/app/actions.ts
++++ b/src/app/actions.ts
+@@ -540,6 +540,7 @@ export async function deshacerFsr(id: string): Promise<{ ok: true; n: number } |
+ // ---------- Presupuesto entregado ----------
+ const FALLA_ENTREGA: Record<string, Falla> = {
+   sin_permiso: { ok: false, error: "No tienes permiso para entregar o reabrir presupuestos.", ayuda: "Pide a un administrador de tu empresa que te dé permiso de edición." },
++  sin_precio: { ok: false, error: "No se puede entregar: faltan precios en la lista de esta obra.", ayuda: "Captúralos en «Precios por región» y vuelve a intentar." },
+   ya_entregado: { ok: false, error: "Este presupuesto ya estaba marcado como entregado.", ayuda: "Recarga la página para verlo al día." },
+   sin_conceptos: { ok: false, error: "El presupuesto no tiene conceptos.", ayuda: "Agrega al menos uno antes de entregarlo." },
+   tiene_estimaciones: { ok: false, error: "No se puede reabrir: esta obra ya tiene estimaciones.", ayuda: "Se cobraron con estos precios. Para reabrirlo tendrías que eliminar primero sus estimaciones." },
+diff --git a/src/app/layout.tsx b/src/app/layout.tsx
+index 75d6826..caff20a 100644
+--- a/src/app/layout.tsx
++++ b/src/app/layout.tsx
+@@ -13,7 +13,7 @@ export default async function Root({ children }: { children: React.ReactNode })
+       <Link href="/" className="shrink-0" aria-label="Inicio">
+         {/* eslint-disable-next-line @next/next/no-img-element */}
+         <img src="/logo-rocal-header.png" alt="Rocal Consultoría y Construcciones" width={150} height={44} className="h-11 w-auto" /></Link>
+-      {user && <><Link href="/insumos">Insumos</Link><Link href="/apus">Matrices de APU</Link><Link href="/proyectos">Presupuestos</Link><Link href="/importar">Importar</Link>
++      {user && <><Link href="/insumos">Insumos</Link><Link href="/precios">Precios por región</Link><Link href="/apus">Matrices de APU</Link><Link href="/proyectos">Presupuestos</Link><Link href="/importar">Importar</Link>
+         <form action={salir} className="ml-auto"><button className="underline">Salir</button></form></>}
+     </nav></header>
+     <main className="max-w-5xl mx-auto p-4">{children}</main></body></html>);
+diff --git a/src/app/precios/actions.ts b/src/app/precios/actions.ts
+new file mode 100644
+index 0000000..1c54908
+--- /dev/null
++++ b/src/app/precios/actions.ts
+@@ -0,0 +1,62 @@
++"use server";
++import { z } from "zod";
++import { redirect } from "next/navigation";
++import { revalidatePath } from "next/cache";
++import { ctx } from "@/lib/org";
++import { todas } from "@/lib/explosion";
++import { atipico } from "@/lib/listas";
++
++async function w() { const c = await ctx(); if (!c.org || !c.canWrite) throw new Error("Sin permiso para editar"); return { ...c, org: c.org }; }
++const id = z.string().uuid();
++const volver = (msg: string, q = "") => { revalidatePath("/precios"); revalidatePath("/proyectos", "layout"); redirect(`/precios?msg=${encodeURIComponent(msg.slice(0, 600))}${q}`); };
++const opcional = z.string().trim().max(200).transform(s => s || null);
++const fecha = z.string().trim().transform(s => s || null).refine(s => s === null || (/^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s))), "fecha");
++const fila = z.object({ precio: z.coerce.number().positive().max(1e9), proveedor: opcional, referencia: opcional, cotizado_el: fecha });
++
++export async function crearLista(f: FormData) {
++  const { sb, org } = await w();
++  const d = z.object({ region: z.enum(["puebla", "tlaxcala"]), nombre: z.string().trim().min(1).max(80) }).parse(Object.fromEntries(f));
++  const { error } = await sb.from("listas_precios").insert({ ...d, org_id: org });
++  volver(error ? error.message : "Lista creada.");
++}
++// CSV con encabezados: clave,precio,proveedor,referencia,fecha (AAAA-MM-DD)
++export async function cargarPrecios(f: FormData) {
++  const { sb, org } = await w();
++  const lista = id.parse(f.get("lista")), file = f.get("archivo") as File;
++  if (!file?.size || file.size > 1e6) volver("Sube un CSV de máximo 1 MB.");
++  const [enc, ...filas] = (await file.text()).replace(/^\uFEFF/, "").split(/\r?\n/).filter(l => l.trim()).map(l => l.split(",").map(c => c.trim()));
++  const col = (n: string) => enc?.findIndex(h => h.toLowerCase() === n) ?? -1;
++  if (col("clave") < 0 || col("precio") < 0) volver('El archivo necesita las columnas "clave" y "precio".');
++  const ins = await todas<{ id: string; clave: string; precio: number }>((a, b) => sb.from("insumos").select("id,clave,precio").eq("org_id", org).order("clave").range(a, b));
++  const porClave = new Map(ins.map(i => [i.clave, i]));
++  const malas: string[] = [], raras: string[] = [], nuevos = new Map<string, object>();
++  filas.forEach((c, n) => {
++    const i = porClave.get(c[col("clave")]);
++    const p = fila.safeParse({ precio: c[col("precio")], proveedor: c[col("proveedor")] ?? "", referencia: c[col("referencia")] ?? "", cotizado_el: c[col("fecha")] ?? "" });
++    if (!i || !p.success) { malas.push(String(n + 2)); return; }
++    if (atipico(Number(i.precio), p.data.precio)) raras.push(i.clave);
++    nuevos.set(i.id, { ...p.data, lista_id: lista, org_id: org, insumo_id: i.id });
++  });
++  if (malas.length) volver(`No se guardó nada. Revisa las filas ${malas.slice(0, 30).join(", ")}.`);
++  const { error } = await sb.from("precios").upsert([...nuevos.values()]);
++  volver(error ? error.message : `${nuevos.size} precios guardados.${raras.length ? ` Revisa cambios de 25 % o más: ${raras.slice(0, 20).join(", ")}.` : ""}`);
++}
++export async function publicarLista(f: FormData) {
++  const { sb } = await w();
++  const { error } = await sb.from("listas_precios").update({ publicada_at: new Date().toISOString() }).eq("id", id.parse(f.get("lista")));
++  volver(error ? error.message : "Lista publicada: sus precios ya no se pueden cambiar.");
++}
++export async function asignarLista(f: FormData) {
++  const { sb } = await w();
++  const obra = id.parse(f.get("obra")), lista = f.get("lista") ? id.parse(f.get("lista")) : null;
++  const { error } = await sb.from("projects").update({ lista_id: lista }).eq("id", obra);
++  volver(error ? (error.message.includes("entregado") ? "El presupuesto ya se entregó; reábrelo para cambiar la lista." : error.message) : "Lista asignada.", `&obra=${obra}`);
++}
++export async function capturarPrecio(f: FormData) {
++  const { sb, org } = await w();
++  const k = z.object({ obra: id, lista: id, insumo: id }).parse(Object.fromEntries(f));
++  const p = fila.safeParse(Object.fromEntries(f));
++  if (!p.success) volver("Revisa el precio y la fecha.", `&obra=${k.obra}`);
++  const { error } = await sb.from("precios").insert({ ...p.data!, lista_id: k.lista, insumo_id: k.insumo, org_id: org });
++  volver(error ? error.message : "Precio capturado.", `&obra=${k.obra}`);
++}
+diff --git a/src/app/precios/page.tsx b/src/app/precios/page.tsx
+new file mode 100644
+index 0000000..842b860
+--- /dev/null
++++ b/src/app/precios/page.tsx
+@@ -0,0 +1,49 @@
++import { ctx } from "@/lib/org";
++import { calcularExplosion, todas } from "@/lib/explosion";
++import { estadoPrecio } from "@/lib/listas";
++import { asignarLista, capturarPrecio, cargarPrecios, crearLista, publicarLista } from "./actions";
++
++const caja = "border rounded px-2 py-1 bg-transparent", boton = "border rounded px-3 py-1";
++export default async function Precios({ searchParams }: { searchParams: Promise<{ msg?: string; obra?: string }> }) {
++  const { msg, obra } = await searchParams;
++  const { sb, canWrite } = await ctx();
++  const [{ data: listas, error }, { data: obras }] = await Promise.all([
++    sb.from("listas_precios").select("*").order("region").order("created_at", { ascending: false }),
++    sb.from("projects").select("id,nombre,lista_id").order("created_at", { ascending: false }).limit(200)]);
++  if (error) return <p>Falta correr la migración 0017_listas_precios.sql en Supabase.</p>;
++  const resumen = new Map(await Promise.all((listas ?? []).map(async l => {
++    const ps = await todas<any>((a, b) => sb.from("precios").select("proveedor,referencia,cotizado_el").eq("lista_id", l.id).order("insumo_id").range(a, b));
++    return [l.id, `${ps.length} precios, ${ps.filter(p => estadoPrecio(p) === "validado").length} validados`] as const;
++  })));
++  const sel = obras?.find(o => o.id === obra);
++  const x = sel?.lista_id ? await calcularExplosion(sb, sel.id) : null;
++  const faltan = x?.renglones.filter(r => !(r.precio > 0)) ?? [];
++
++  return <div className="space-y-6">
++    <h1 className="text-xl font-semibold">Precios por región</h1>
++    {msg && <p role="status" className="border rounded p-2">{msg}</p>}
++    {canWrite && <form action={crearLista} className="flex flex-wrap gap-2">
++      <select name="region" className={caja}><option value="puebla">Puebla</option><option value="tlaxcala">Tlaxcala</option></select>
++      <input name="nombre" required placeholder="Nombre, p. ej. 2027-01" className={caja} /><button className={boton}>Crear lista</button></form>}
++    <ul className="space-y-3">{listas?.map(l => <li key={l.id} className="border rounded p-3">
++      <b>{l.region === "puebla" ? "Puebla" : "Tlaxcala"} · {l.nombre}</b> — {resumen.get(l.id)} · {l.publicada_at ? "publicada" : "borrador"}
++      {canWrite && !l.publicada_at && <div className="flex flex-wrap gap-3 mt-2">
++        <form action={cargarPrecios} className="flex gap-2"><input type="hidden" name="lista" value={l.id} /><input type="file" name="archivo" accept=".csv" required /><button className={boton}>Cargar CSV</button></form>
++        <form action={publicarLista}><input type="hidden" name="lista" value={l.id} /><button className={boton}>Publicar</button></form></div>}
++    </li>)}</ul>
++    <h2 className="font-semibold">Lista de cada obra</h2>
++    <ul className="space-y-2">{obras?.map(o => <li key={o.id} className="flex flex-wrap gap-2 items-center">
++      <a className="underline" href={`/precios?obra=${o.id}`}>{o.nombre}</a>
++      <form action={asignarLista} className="flex gap-2"><input type="hidden" name="obra" value={o.id} />
++        <select name="lista" defaultValue={o.lista_id ?? ""} className={caja}><option value="">Precios del catálogo</option>
++          {listas?.filter(l => l.publicada_at).map(l => <option key={l.id} value={l.id}>{l.region} · {l.nombre}</option>)}</select>
++        {canWrite && <button className={boton}>Asignar</button>}</form></li>)}</ul>
++    {sel && x && <section className="space-y-2"><h2 className="font-semibold">{faltan.length ? `Faltan ${faltan.length} precios en ${sel.nombre}` : `${sel.nombre}: no faltan precios`}</h2>
++      {canWrite && faltan.map(r => <form key={r.id} action={capturarPrecio} className="flex flex-wrap gap-2 items-center">
++        <input type="hidden" name="obra" value={sel.id} /><input type="hidden" name="lista" value={sel.lista_id!} /><input type="hidden" name="insumo" value={r.id} />
++        <span>{r.clave} · {r.descripcion} ({r.unidad}){r.tipo === "mano_obra" && ", salario base"}</span>
++        <input name="precio" type="number" step="0.0001" min="0.0001" required placeholder="Precio sin IVA" className={caja} />
++        <input name="proveedor" placeholder="Proveedor" className={caja} /><input name="referencia" placeholder="Folio de cotización" className={caja} />
++        <input name="cotizado_el" type="date" className={caja} /><button className={boton}>Guardar</button></form>)}</section>}
++  </div>;
++}
+diff --git a/src/lib/explosion.ts b/src/lib/explosion.ts
+index 7a5001e..7891733 100644
+--- a/src/lib/explosion.ts
++++ b/src/lib/explosion.ts
+@@ -79,6 +79,10 @@ export async function calcularExplosion(sb: SB, id: string) {
+   const items = (await todas<{ apu_id: string; cantidad: number; importe: number }>((a, b) => sb.from("presupuesto_importes").select("id,apu_id,cantidad,importe").eq("project_id", id).order("id").range(a, b)))
+     .map(i => ({ apu_id: i.apu_id, cantidad: Number(i.cantidad), importe: Number(i.importe) }));
+ 
++  // Con lista asignada, los precios salen de ella; el que falta queda en 0 y la base deja el concepto sin PU
++  const lista = (p as { lista_id?: string | null }).lista_id;
++  const deLista = lista ? new Map((await todas<{ insumo_id: string; precio: number }>((a, b) => sb.from("precios").select("insumo_id,precio").eq("lista_id", lista).order("insumo_id").range(a, b))).map(x => [x.insumo_id, Number(x.precio)])) : null;
++
+   // Baja nivel por nivel: conceptos → básicos y cuadrillas → lo que tengan dentro
+   const matrices = new Map<string, Matriz>();
+   let faltan = [...new Set(items.map(i => i.apu_id))];
+@@ -94,7 +98,7 @@ export async function calcularExplosion(sb: SB, id: string) {
+     for (const { as, ls } of res) {
+       for (const a of as) matrices.set(a.id, { clave: a.clave, tipo: a.tipo, herramienta_pct: Number(a.herramienta_pct), seguridad_pct: Number(a.seguridad_pct), lineas: [] });
+       for (const l of ls) matrices.get(l.apu_id)?.lineas.push({ cantidad: Number(l.cantidad), sub: l.sub_apu_id ?? undefined,
+-        ins: l.ins ? { id: l.ins.id, clave: l.ins.clave, descripcion: l.ins.descripcion, unidad: l.ins.unidad, tipo: l.ins.tipo, precio: Number(l.ins.precio) * (l.ins.tipo === "mano_obra" ? Number(l.ins.fsr ?? 1) : 1) } : undefined });
++        ins: l.ins ? { id: l.ins.id, clave: l.ins.clave, descripcion: l.ins.descripcion, unidad: l.ins.unidad, tipo: l.ins.tipo, precio: (deLista ? deLista.get(l.ins.id) ?? 0 : Number(l.ins.precio)) * (l.ins.tipo === "mano_obra" ? Number(l.ins.fsr ?? 1) : 1) } : undefined });
+     }
+     const pedidas = new Set(faltan);
+     faltan = [...new Set(res.flatMap(r => r.ls.map(l => l.sub_apu_id as string | null)).filter((s): s is string => !!s && !matrices.has(s) && !pedidas.has(s)))];
+diff --git a/src/lib/listas.ts b/src/lib/listas.ts
+new file mode 100644
+index 0000000..fc9f161
+--- /dev/null
++++ b/src/lib/listas.ts
+@@ -0,0 +1,9 @@
++export const DIAS_VIGENCIA = 90;
++export type Respaldo = { proveedor?: string | null; referencia?: string | null; cotizado_el?: string | null };
++export function estadoPrecio(p: Respaldo, hoy = new Date()): "validado" | "vencido" | "sin validar" {
++  if (!p.proveedor?.trim() || !p.referencia?.trim() || !p.cotizado_el) return "sin validar";
++  const dias = (hoy.getTime() - Date.parse(p.cotizado_el)) / 864e5;
++  return dias > DIAS_VIGENCIA ? "vencido" : "validado";
++}
++// Cambios de 25 % o más contra el catálogo se avisan para revisarlos
++export const atipico = (antes: number, nuevo: number) => antes > 0 && Math.abs(nuevo / antes - 1) >= 0.25;
+diff --git a/supabase/migrations/0017_listas_precios.sql b/supabase/migrations/0017_listas_precios.sql
+new file mode 100644
+index 0000000..59b7fda
+--- /dev/null
++++ b/supabase/migrations/0017_listas_precios.sql
+@@ -0,0 +1,62 @@
++create table listas_precios (
++  id uuid primary key default gen_random_uuid(), org_id uuid not null references organizations on delete cascade,
++  region text not null check (region in ('puebla','tlaxcala')), nombre text not null check (length(nombre) between 1 and 80),
++  created_at timestamptz not null default now(), publicada_at timestamptz, unique(id,org_id), unique(org_id,region,nombre));
++create table precios (
++  lista_id uuid not null, org_id uuid not null, insumo_id uuid not null,
++  precio numeric(14,4) not null check (precio > 0), proveedor text, referencia text, cotizado_el date,
++  primary key (lista_id, insumo_id),
++  foreign key (lista_id,org_id) references listas_precios(id,org_id) on delete cascade,
++  foreign key (insumo_id,org_id) references insumos(id,org_id));
++alter table projects add column lista_id uuid, add constraint projects_lista_fk foreign key (lista_id,org_id) references listas_precios(id,org_id);
++do $$ declare t text; begin foreach t in array array['listas_precios','precios'] loop
++  execute format('alter table %I enable row level security', t);
++  execute format('create policy %1$s_sel on %1$s for select using (is_member(org_id))', t);
++  execute format('create policy %1$s_mod on %1$s for all using (can_write(org_id)) with check (can_write(org_id))', t);
++  execute format('revoke all on %I from anon', t);
++  execute format('grant select, insert, update, delete on %I to authenticated', t);
++end loop; end $$;
++
++-- Publicada: se pueden agregar precios que faltaban, pero no cambiar ni borrar los que ya tiene
++create function proteger_lista() returns trigger language plpgsql set search_path=public as $$
++begin
++  if tg_table_name = 'listas_precios' then
++    if old.publicada_at is not null then raise exception 'lista_publicada'; end if;
++  elsif pg_trigger_depth() = 1 and exists (select 1 from listas_precios where id = old.lista_id and publicada_at is not null) then
++    raise exception 'lista_publicada';
++  end if;
++  return coalesce(new, old);
++end $$;
++create trigger t_pub before update or delete on listas_precios for each row execute function proteger_lista();
++create trigger t_pub before update or delete on precios for each row execute function proteger_lista();
++
++-- Costo con los precios de una lista (null = lista del catálogo). Devuelve null si falta algún precio.
++create function apu_costo_directo_en(p_apu uuid, p_lista uuid) returns numeric language plpgsql stable security invoker set search_path=public as $$
++declare v_base numeric; v_mo numeric; v_pct numeric; v_faltan int;
++begin
++  if p_lista is null then return apu_costo_directo(p_apu); end if;
++  select herramienta_pct + seguridad_pct into v_pct from apus where id = p_apu;
++  select coalesce(sum(c.importe),0), coalesce(sum(c.importe) filter (where c.es_mo),0), count(*) filter (where c.importe is null)
++    into v_base, v_mo, v_faltan from (
++    select l.cantidad * case when l.insumo_id is not null then p.precio * case when i.tipo='mano_obra' then i.fsr else 1 end
++                             else apu_costo_directo_en(l.sub_apu_id, p_lista) end as importe,
++           (i.tipo='mano_obra' or s.tipo='cuadrilla') as es_mo
++    from apu_lines l left join insumos i on i.id=l.insumo_id left join apus s on s.id=l.sub_apu_id
++    left join precios p on p.lista_id=p_lista and p.insumo_id=l.insumo_id
++    where l.apu_id=p_apu) c;
++  if v_faltan > 0 then return null; end if;
++  return round(v_base + v_mo * v_pct / 100, 4);
++end $$;
++
++create or replace view presupuesto_importes with (security_invoker=true) as
++  select b.id, b.org_id, b.project_id, b.apu_id, b.cantidad, x.pu, round(b.cantidad*x.pu,2) importe
++  from budget_items b join projects pr on pr.id=b.project_id join apus a on a.id=b.apu_id
++  cross join lateral (select round(apu_costo_directo_en(a.id, pr.lista_id)*(1+a.indirecto_pct/100)*(1+a.financiamiento_pct/100)*(1+a.utilidad_pct/100)*(1+a.cargos_pct/100),2) pu offset 0) x;
++
++create function exigir_precios() returns trigger language plpgsql security definer set search_path=public as $$
++begin
++  if exists (select 1 from presupuesto_importes where project_id=new.project_id and pu is null) then raise exception 'sin_precio'; end if;
++  return new;
++end $$;
++create trigger t_precios before insert on entregas for each row execute function exigir_precios();
++notify pgrst, 'reload schema';
+diff --git a/tests/motor.test.ts b/tests/motor.test.ts
+index 6474fa8..eb6784d 100644
+--- a/tests/motor.test.ts
++++ b/tests/motor.test.ts
+@@ -1,4 +1,5 @@
+ import { test } from "node:test";
++import { estadoPrecio } from "../src/lib/listas";
+ import assert from "node:assert/strict";
+ import { planImportacion, type MatrizArchivo } from "../src/lib/planImportacion";
+ import { explosionar, type Matriz } from "../src/lib/explosion";
+@@ -35,3 +36,10 @@ test("salarios 2027 y cotización de diciembre", () => {
+   assert.equal(valoresDe(2027, "general").salario_minimo, 348.12);
+   assert.equal(anioSugerido(new Date(2026, 11, 24)), 2027);
+ });
++
++test("un precio solo es validado con respaldo vigente", () => {
++  const hoy = new Date("2026-12-24"), p = { proveedor: "A", referencia: "F-1", cotizado_el: "2026-12-01" };
++  assert.equal(estadoPrecio(p, hoy), "validado");
++  assert.equal(estadoPrecio({ ...p, referencia: "" }, hoy), "sin validar");
++  assert.equal(estadoPrecio({ ...p, cotizado_el: "2026-08-01" }, hoy), "vencido");
++});
