@@ -1,0 +1,6 @@
+﻿clave,descripcion,unidad,tipo,precio,fsr
+MAT-100,"Cemento gris CPC 30R, saco 50 kg",saco,Material,224.14,
+MAT-101,Arena de río cernida,m3,Material,413.79,
+MO-100,Oficial albañil,jor,Mano de obra,363.44,1.65
+MO-101,Peón,jor,Mano de obra,315.04,1.65
+MAQ-100,Revolvedora de 1 saco,hr,Maquinaria,120,
