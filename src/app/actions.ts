@@ -540,6 +540,7 @@ export async function deshacerFsr(id: string): Promise<{ ok: true; n: number } |
 // ---------- Presupuesto entregado ----------
 const FALLA_ENTREGA: Record<string, Falla> = {
   sin_permiso: { ok: false, error: "No tienes permiso para entregar o reabrir presupuestos.", ayuda: "Pide a un administrador de tu empresa que te dé permiso de edición." },
+  sin_precio: { ok: false, error: "No se puede entregar: faltan precios en la lista de esta obra.", ayuda: "Captúralos en «Precios por región» y vuelve a intentar." },
   ya_entregado: { ok: false, error: "Este presupuesto ya estaba marcado como entregado.", ayuda: "Recarga la página para verlo al día." },
   sin_conceptos: { ok: false, error: "El presupuesto no tiene conceptos.", ayuda: "Agrega al menos uno antes de entregarlo." },
   tiene_estimaciones: { ok: false, error: "No se puede reabrir: esta obra ya tiene estimaciones.", ayuda: "Se cobraron con estos precios. Para reabrirlo tendrías que eliminar primero sus estimaciones." },

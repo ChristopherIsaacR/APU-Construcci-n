@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { estadoPrecio } from "../src/lib/listas";
 import assert from "node:assert/strict";
 import { planImportacion, type MatrizArchivo } from "../src/lib/planImportacion";
 import { explosionar, type Matriz } from "../src/lib/explosion";
@@ -34,4 +35,11 @@ test("herramienta menor se calcula sobre la cuadrilla", () => {
 test("salarios 2027 y cotización de diciembre", () => {
   assert.equal(valoresDe(2027, "general").salario_minimo, 348.12);
   assert.equal(anioSugerido(new Date(2026, 11, 24)), 2027);
+});
+
+test("un precio solo es validado con respaldo vigente", () => {
+  const hoy = new Date("2026-12-24"), p = { proveedor: "A", referencia: "F-1", cotizado_el: "2026-12-01" };
+  assert.equal(estadoPrecio(p, hoy), "validado");
+  assert.equal(estadoPrecio({ ...p, referencia: "" }, hoy), "sin validar");
+  assert.equal(estadoPrecio({ ...p, cotizado_el: "2026-08-01" }, hoy), "vencido");
 });

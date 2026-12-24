@@ -79,6 +79,10 @@ export async function calcularExplosion(sb: SB, id: string) {
   const items = (await todas<{ apu_id: string; cantidad: number; importe: number }>((a, b) => sb.from("presupuesto_importes").select("id,apu_id,cantidad,importe").eq("project_id", id).order("id").range(a, b)))
     .map(i => ({ apu_id: i.apu_id, cantidad: Number(i.cantidad), importe: Number(i.importe) }));
 
+  // Con lista asignada, los precios salen de ella; el que falta queda en 0 y la base deja el concepto sin PU
+  const lista = (p as { lista_id?: string | null }).lista_id;
+  const deLista = lista ? new Map((await todas<{ insumo_id: string; precio: number }>((a, b) => sb.from("precios").select("insumo_id,precio").eq("lista_id", lista).order("insumo_id").range(a, b))).map(x => [x.insumo_id, Number(x.precio)])) : null;
+
   // Baja nivel por nivel: conceptos → básicos y cuadrillas → lo que tengan dentro
   const matrices = new Map<string, Matriz>();
   let faltan = [...new Set(items.map(i => i.apu_id))];
@@ -94,7 +98,7 @@ export async function calcularExplosion(sb: SB, id: string) {
     for (const { as, ls } of res) {
       for (const a of as) matrices.set(a.id, { clave: a.clave, tipo: a.tipo, herramienta_pct: Number(a.herramienta_pct), seguridad_pct: Number(a.seguridad_pct), lineas: [] });
       for (const l of ls) matrices.get(l.apu_id)?.lineas.push({ cantidad: Number(l.cantidad), sub: l.sub_apu_id ?? undefined,
-        ins: l.ins ? { id: l.ins.id, clave: l.ins.clave, descripcion: l.ins.descripcion, unidad: l.ins.unidad, tipo: l.ins.tipo, precio: Number(l.ins.precio) * (l.ins.tipo === "mano_obra" ? Number(l.ins.fsr ?? 1) : 1) } : undefined });
+        ins: l.ins ? { id: l.ins.id, clave: l.ins.clave, descripcion: l.ins.descripcion, unidad: l.ins.unidad, tipo: l.ins.tipo, precio: (deLista ? deLista.get(l.ins.id) ?? 0 : Number(l.ins.precio)) * (l.ins.tipo === "mano_obra" ? Number(l.ins.fsr ?? 1) : 1) } : undefined });
     }
     const pedidas = new Set(faltan);
     faltan = [...new Set(res.flatMap(r => r.ls.map(l => l.sub_apu_id as string | null)).filter((s): s is string => !!s && !matrices.has(s) && !pedidas.has(s)))];
