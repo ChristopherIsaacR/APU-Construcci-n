@@ -17,12 +17,13 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 }
 
 // Tarjeta de análisis de precio unitario, lista para imprimir o guardar como PDF
-export default async function ImprimirTarjeta({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ empresa?: string }> }) {
+export default async function ImprimirTarjeta({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ empresa?: string; obra?: string }> }) {
   const { id } = await params;
   const { empresa } = await searchParams;
   const { sb, orgName } = await ctx();
-  const [an, ms] = await Promise.all([cargarAnalisis(sb, id), cargarMembretes(sb)]);
+  const [an, ms] = await Promise.all([cargarAnalisis(sb, id, [], (await searchParams).obra), cargarMembretes(sb)]);
   if (!an) notFound();
+  if (an.incompleta) return <p>Faltan precios en la lista de esta obra. Captúralos en «Precios por región».</p>;
   const m = elegirMembrete(ms, empresa, orgName);
   const { a, lineas, sub, herr, seg, cd, pu, factor, esConcepto } = an;
   const hoy = new Date().toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" });

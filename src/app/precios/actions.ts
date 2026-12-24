@@ -60,3 +60,13 @@ export async function capturarPrecio(f: FormData) {
   const { error } = await sb.from("precios").insert({ ...p.data!, lista_id: k.lista, insumo_id: k.insumo, org_id: org });
   volver(error ? error.message : "Precio capturado.", `&obra=${k.obra}`);
 }
+// Vacío = usar el porcentaje de cada matriz
+export async function guardarPorcentajes(f: FormData) {
+  const { sb } = await w();
+  const pct = z.string().trim().transform(s => s === "" ? null : Number(s)).refine(n => n === null || (n >= 0 && n <= 100));
+  const obra = id.parse(f.get("obra"));
+  const p = z.object({ indirecto_pct: pct, financiamiento_pct: pct, utilidad_pct: pct, cargos_pct: pct }).safeParse(Object.fromEntries(f));
+  if (!p.success) volver("Los porcentajes van de 0 a 100.", `&obra=${obra}`);
+  const { error } = await sb.from("projects").update(p.data!).eq("id", obra);
+  volver(error ? error.message : "Porcentajes guardados.", `&obra=${obra}`);
+}

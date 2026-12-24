@@ -20,6 +20,7 @@ export default async function Indirectos({ params }: { params: Promise<{ id: str
     sb.from("indirectos_calculos").select(campos).eq("project_id", id).order("created_at", { ascending: false }).limit(20),
     sb.from("indirectos_calculos").select("datos").eq("org_id", org).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     sb.from("entregas").select("id").eq("project_id", id).is("reabierto_at", null).maybeSingle()]);
+  if (m.error?.message.includes("sin_precio")) return <p>Faltan precios en la lista de esta obra. Captúralos en «Precios por región» antes de calcular indirectos.</p>;
   const fallo = m.error ?? error, historial = (hist ?? []) as Calculo[];
   if (fallo) console.error("[Indirectos] leer:", fallo.message);
   const matrices = ((m.data ?? []) as MatrizInd[]).map(x => ({ ...x, pct: Number(x.pct), costo: Number(x.costo), importe: Number(x.importe) }));
