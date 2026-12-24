@@ -1,0 +1,185 @@
+diff --git a/src/app/agente/actions.ts b/src/app/agente/actions.ts
+new file mode 100644
+index 0000000..f55df47
+--- /dev/null
++++ b/src/app/agente/actions.ts
+@@ -0,0 +1,29 @@
++"use server";
++import { ctx } from "@/lib/org";
++import { interpretarConsulta, mensajeErrorIA } from "@/lib/ia";
++import { calcularApu, consultarHistorial, type Fila } from "@/lib/agente/herramientas";
++
++export type Respuesta = { texto: string; filas: Fila[]; anterior: string };
++export async function preguntar(prev: Respuesta, f: FormData): Promise<Respuesta> {
++  const { sb, org } = await ctx();
++  const q = String(f.get("pregunta") ?? "").trim().slice(0, 500);
++  const no = (texto: string) => ({ texto, filas: [], anterior: prev.anterior });
++  if (!org) return no("Inicia sesión para consultar.");
++  if (!q) return no("Escribe tu pregunta.");
++  let c;
++  try { c = await interpretarConsulta(q, prev.anterior); }
++  catch (e) { const m = mensajeErrorIA(e); return no(`${m.titulo} ${m.ayuda}`); }
++  if (c.intencion === "otra" || !c.concepto.trim()) return no("Puedo buscar lo que ya cotizaste o calcular un concepto con precios de hoy. ¿Qué concepto te interesa?");
++  const anterior = `concepto=${c.concepto}; proyecto=${c.proyecto}`;
++  try {
++    const r = c.intencion === "historial" ? await consultarHistorial(sb, org, c.concepto, c.proyecto) : await calcularApu(sb, org, c.concepto, c.proyecto);
++    if (r.aviso) return { texto: r.aviso, filas: [], anterior };
++    const donde = c.proyecto ? ` en «${c.proyecto}»` : "";
++    const texto = !r.total ? `No encontré «${c.concepto}»${donde}${c.intencion === "historial" ? " en cotizaciones entregadas" : " en las matrices"}.`
++      : `${c.intencion === "historial" ? "Cotizaciones entregadas" : "Cálculo de hoy"} de «${c.concepto}»${donde}: ${r.total} resultado(s)${r.total > r.filas.length ? `, muestro ${r.filas.length}` : ""}.`;
++    return { texto, filas: r.filas, anterior };
++  } catch (e) {
++    console.error("[agente]", e);
++    return no("No pude consultar la base de datos. Revisa que estén aplicadas las migraciones hasta la 0020.");
++  }
++}
+diff --git a/src/app/agente/page.tsx b/src/app/agente/page.tsx
+new file mode 100644
+index 0000000..0d01df0
+--- /dev/null
++++ b/src/app/agente/page.tsx
+@@ -0,0 +1,20 @@
++"use client";
++import { useActionState, useState } from "react";
++import { preguntar, type Respuesta } from "./actions";
++
++const pesos = (n: number | null | undefined) => (n == null ? "Faltan precios" : n.toLocaleString("es-MX", { style: "currency", currency: "MXN" }));
++export default function Agente() {
++  const [r, enviar, ocupado] = useActionState<Respuesta, FormData>(preguntar, { texto: "", filas: [], anterior: "" });
++  const [q, setQ] = useState("");
++  return <div className="space-y-4">
++    <h1 className="text-xl font-semibold">Consultas</h1>
++    <form action={enviar} className="flex gap-2">
++      <input name="pregunta" value={q} onChange={e => setQ(e.target.value)} maxLength={500} required aria-label="Pregunta" placeholder="¿Cuánto costó el m² de muro de tabique en el proyecto X?" className="border rounded px-2 py-1 bg-transparent flex-1" />
++      <button disabled={ocupado} className="border rounded px-3 py-1">{ocupado ? "Buscando…" : "Preguntar"}</button></form>
++    <p role="status">{r.texto}</p>
++    {r.filas.length > 0 && <div className="overflow-x-auto"><table className="w-full text-left text-sm">
++      <thead><tr><th>Concepto</th><th>Unidad</th><th>Costo directo</th><th>P.U. sin IVA</th><th>Fuente</th></tr></thead>
++      <tbody>{r.filas.map((f, i) => <tr key={i} className="border-t align-top"><td>{f.clave} · {f.descripcion}</td><td>{f.unidad}</td>
++        <td>{f.costo === undefined ? "—" : pesos(f.costo)}</td><td>{pesos(f.pu)}</td><td>{f.fuente}</td></tr>)}</tbody></table></div>}
++  </div>;
++}
+diff --git a/src/app/layout.tsx b/src/app/layout.tsx
+index 0e3993d..5c1c5f2 100644
+--- a/src/app/layout.tsx
++++ b/src/app/layout.tsx
+@@ -13,7 +13,7 @@ export default async function Root({ children }: { children: React.ReactNode })
+       <Link href="/" className="shrink-0" aria-label="Inicio">
+         {/* eslint-disable-next-line @next/next/no-img-element */}
+         <img src="/logo-rocal-header.png" alt="Rocal Consultoría y Construcciones" width={150} height={44} className="h-11 w-auto" /></Link>
+-      {user && <><Link href="/insumos">Insumos</Link><Link href="/precios">Listas de precios</Link><Link href="/apus">Matrices de APU</Link><Link href="/proyectos">Presupuestos</Link><Link href="/importar">Importar</Link>
++      {user && <><Link href="/insumos">Insumos</Link><Link href="/agente">Consultas</Link><Link href="/precios">Listas de precios</Link><Link href="/apus">Matrices de APU</Link><Link href="/proyectos">Presupuestos</Link><Link href="/importar">Importar</Link>
+         <form action={salir} className="ml-auto"><button className="underline">Salir</button></form></>}
+     </nav></header>
+     <main className="max-w-5xl mx-auto p-4">{children}</main></body></html>);
+diff --git a/src/lib/agente/buscar.ts b/src/lib/agente/buscar.ts
+new file mode 100644
+index 0000000..3b19846
+--- /dev/null
++++ b/src/lib/agente/buscar.ts
+@@ -0,0 +1,8 @@
++const VACIAS = new Set(["de", "del", "la", "el", "los", "las", "en", "con", "por", "para", "un", "una", "y", "proyecto", "obra", "m2", "m3", "ml"]);
++export const palabras = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
++  .split(/[^a-z0-9]+/).filter(p => p && !VACIAS.has(p)).map(p => (p.length > 3 ? p.replace(/s$/, "") : p));
++// Coincide si el texto contiene todas las palabras pedidas. Sin palabras, no filtra.
++export function coincide(texto: string, pedido: string) {
++  const t = new Set(palabras(texto));
++  return palabras(pedido).every(p => t.has(p));
++}
+diff --git a/src/lib/agente/herramientas.ts b/src/lib/agente/herramientas.ts
+new file mode 100644
+index 0000000..a58d5a9
+--- /dev/null
++++ b/src/lib/agente/herramientas.ts
+@@ -0,0 +1,37 @@
++import type { ctx } from "../org";
++import { todas } from "../explosion";
++import { coincide } from "./buscar";
++
++type SB = Awaited<ReturnType<typeof ctx>>["sb"];
++export type Fila = { clave: string; descripcion: string; unidad: string; pu: number | null; costo?: number | null; fuente: string };
++const MAX = 10;
++
++// Precios de cotizaciones ya entregadas
++export async function consultarHistorial(sb: SB, org: string, concepto: string, proyecto: string) {
++  const filas = await todas<any>((a, b) => sb.from("cotizaciones_historicas").select("*").eq("org_id", org).order("entregada_el", { ascending: false }).order("entrega_id").order("n").range(a, b));
++  const si = filas.filter(f => coincide(`${f.clave} ${f.descripcion}`, concepto) && coincide(f.proyecto ?? "", proyecto));
++  return { aviso: undefined as string | undefined, total: si.length, filas: si.slice(0, MAX).map((f): Fila => ({ clave: f.clave, descripcion: f.descripcion, unidad: f.unidad, pu: Number(f.pu),
++    fuente: `${f.proyecto}, entregada el ${new Date(f.entregada_el).toLocaleDateString("es-MX", { timeZone: "America/Mexico_City" })}${f.vigente ? "" : " (reabierta después)"}` })) };
++}
++
++// Cálculo de hoy. La aritmética la hace la base de datos.
++export async function calcularApu(sb: SB, org: string, concepto: string, proyecto: string) {
++  let obra: { id: string; nombre: string; lista_id: string | null } | null = null;
++  if (proyecto.trim()) {
++    const obras = await todas<any>((a, b) => sb.from("projects").select("id,nombre,lista_id").eq("org_id", org).order("id").range(a, b));
++    const si = obras.filter(o => coincide(o.nombre, proyecto));
++    if (si.length !== 1) return { total: 0, filas: [] as Fila[], aviso: si.length ? `Hay varias obras parecidas: ${si.slice(0, 5).map(o => o.nombre).join(", ")}. ¿Cuál es?` : `No encontré la obra «${proyecto}».` };
++    obra = si[0];
++  }
++  const apus = await todas<any>((a, b) => sb.from("apus").select("id,clave,descripcion,unidad").eq("org_id", org).eq("tipo", "concepto").order("clave").range(a, b));
++  const si = apus.filter(x => coincide(`${x.clave} ${x.descripcion}`, concepto));
++  const fuente = obra ? `precios y porcentajes de ${obra.nombre}` : "precios del catálogo";
++  const filas = await Promise.all(si.slice(0, MAX).map(async (x): Promise<Fila> => {
++    const [cd, pu] = await Promise.all([
++      obra?.lista_id ? sb.rpc("apu_costo_directo_en", { p_apu: x.id, p_lista: obra.lista_id }) : sb.rpc("apu_costo_directo", { p_apu: x.id }),
++      obra ? sb.rpc("apu_pu_obra", { p_apu: x.id, p_project: obra.id }) : sb.rpc("apu_precio_unitario", { p_apu: x.id })]);
++    if (cd.error || pu.error) throw new Error((cd.error ?? pu.error)!.message);
++    return { clave: x.clave, descripcion: x.descripcion, unidad: x.unidad, costo: cd.data == null ? null : Number(cd.data), pu: pu.data == null ? null : Number(pu.data), fuente };
++  }));
++  return { total: si.length, filas, aviso: undefined as string | undefined };
++}
+diff --git a/src/lib/ia.ts b/src/lib/ia.ts
+index 4b5672e..f83374f 100644
+--- a/src/lib/ia.ts
++++ b/src/lib/ia.ts
+@@ -182,3 +182,13 @@ export function mensajeErrorIA(e: unknown): MensajeError {
+   }
+   return { titulo: "Ocurrió un error inesperado al generar el análisis.", ayuda: "Vuelve a intentar. Si se repite, avisa al desarrollador: el detalle quedó registrado en el servidor." };
+ }
++
++// ---------- Agente de consultas: la IA solo entiende la pregunta; nunca ve ni escribe precios ----------
++const Consulta = z.object({ intencion: z.enum(["historial", "calcular", "otra"]), concepto: z.string(), proyecto: z.string() });
++export type ConsultaIA = z.infer<typeof Consulta>;
++export const interpretarConsulta = (pregunta: string, anterior: string): Promise<ConsultaIA> => pedirIA({
++  sistema: `Clasificas preguntas sobre cotizaciones de construcción. "historial": cuánto se cotizó o costó antes. "calcular": precio actual o cálculo nuevo. "otra": cualquier otra cosa. "concepto": solo las palabras clave del trabajo (ej. "muro tabique"), o vacío. "proyecto": nombre de la obra, o vacío. Si la pregunta omite concepto u obra porque continúa la consulta anterior, cópialos de ella.`,
++  referencia: "", pedido: `Consulta anterior: ${anterior || "ninguna"}\nPregunta: ${pregunta}`, zod: Consulta,
++  esquema: { type: "object", additionalProperties: false, required: ["intencion", "concepto", "proyecto"],
++    properties: { intencion: { type: "string", enum: ["historial", "calcular", "otra"] }, concepto: { type: "string" }, proyecto: { type: "string" } } },
++});
+diff --git a/supabase/migrations/0020_historial.sql b/supabase/migrations/0020_historial.sql
+new file mode 100644
+index 0000000..f781463
+--- /dev/null
++++ b/supabase/migrations/0020_historial.sql
+@@ -0,0 +1,10 @@
++-- Historial de cotizaciones para el agente: sale de las copias congeladas al entregar (no de precios de hoy)
++create view cotizaciones_historicas with (security_invoker=true) as
++  select e.org_id, e.id as entrega_id, e.created_at as entregada_el, e.reabierto_at is null as vigente,
++    e.datos #>> '{presupuesto,proyecto,nombre}' as proyecto,
++    c.item->>'clave' as clave, c.item->>'descripcion' as descripcion, c.item->>'unidad' as unidad,
++    (c.item->>'cantidad')::numeric as cantidad, (c.item->>'pu')::numeric as pu, c.n
++  from entregas e cross join lateral jsonb_array_elements(e.datos #> '{presupuesto,conceptos}') with ordinality c(item, n);
++revoke all on cotizaciones_historicas from anon;
++grant select on cotizaciones_historicas to authenticated;
++notify pgrst, 'reload schema';
+diff --git a/tests/motor.test.ts b/tests/motor.test.ts
+index 6741c77..7eebb0d 100644
+--- a/tests/motor.test.ts
++++ b/tests/motor.test.ts
+@@ -1,4 +1,5 @@
+ import { test } from "node:test";
++import { coincide } from "../src/lib/agente/buscar";
+ import { financiamientoPct, cargosPct } from "../src/lib/sobrecostos";
+ import { estadoPrecio } from "../src/lib/listas";
+ import assert from "node:assert/strict";
+@@ -54,3 +55,9 @@ test("cargos: 5 al millar despejado e ISN", () => {
+   assert.equal(cargosPct(1000, 0, 3, 0.5), 0.503);
+   assert.equal(cargosPct(1000, 200, 3, 0), 0.6);
+ });
++
++test("el agente encuentra conceptos sin importar acentos ni plurales", () => {
++  assert.ok(coincide("Muro de tabique rojo recocido", "muros de tabique"));
++  assert.ok(coincide("Cimentación de piedra", "cimentacion"));
++  assert.ok(!coincide("Muro de block", "muro tabique"));
++});
