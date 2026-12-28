@@ -5,7 +5,10 @@ const csp = `default-src 'self'; script-src 'self' 'unsafe-inline'${dev ? " 'uns
 export default {
   // El Chrome que crea los PDF en Vercel va comprimido en esta carpeta y Next no la detecta solo
   outputFileTracingIncludes: { "/pdf": ["./node_modules/@sparticuz/chromium/bin/**/*"] },
-  experimental: { serverActions: { bodySizeLimit: "4mb" } }, async headers() { return [{ source: "/(.*)", headers: [
+  // En desarrollo: no descartar las pantallas ya preparadas, para no esperar otra vez al volver a ellas
+  onDemandEntries: { maxInactiveAge: 8 * 3600_000, pagesBufferLength: 40 },
+  // Volver a una pantalla vista hace menos de 30 s es inmediato. Guardar cualquier cambio obliga a pedir los datos otra vez.
+  experimental: { staleTimes: { dynamic: 30 }, serverActions: { bodySizeLimit: "4mb" } }, async headers() { return [{ source: "/(.*)", headers: [
   { key: "Content-Security-Policy", value: csp }, { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" }, { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" }] }]; } };
