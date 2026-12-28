@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Navegacion";
 import { notFound } from "next/navigation";
 import { ctx } from "@/lib/org";
 import { faltaMigracion } from "@/lib/entrega";
@@ -30,9 +30,8 @@ export default async function Indirectos({ params }: { params: Promise<{ id: str
 
   return <div className="space-y-5">
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><h1 className="text-2xl font-bold">Indirectos</h1><p className="font-medium">{p.nombre}</p>
-        <p className="text-sm text-slate-600 max-w-2xl">Son los gastos que no se ven en ninguna matriz pero alguien tiene que pagar: la oficina, el residente, las fianzas. Aquí calculas qué porcentaje sumarle a cada concepto para recuperarlos.</p></div>
-      <Link href={`/proyectos/${id}`} className="btn2">Volver al presupuesto</Link></div>
+      <div><h1 className="text-2xl font-bold">Gastos extra</h1>
+        <p className="text-sm text-slate-600 max-w-2xl">Indirectos: son los gastos que no se ven en ningún trabajo pero alguien tiene que pagar: la oficina, el residente, las fianzas. Aquí calculas qué porcentaje sumarle a cada trabajo para recuperarlos.</p></div></div>
     {fallo ? <div role="alert" className="border-l-4 border-red-700 bg-white p-3 text-sm">{faltaMigracion(fallo)
         ? <><b className="text-red-800">Falta un paso en la base de datos.</b><p>Corre la migración <b>0011_indirectos.sql</b> en el editor SQL de Supabase y recarga esta página.</p></>
         : <><b className="text-red-800">No se pudieron leer los indirectos.</b><p>Recarga la página. Si sigue igual, avisa al desarrollador.</p></>}</div>
@@ -40,7 +39,7 @@ export default async function Indirectos({ params }: { params: Promise<{ id: str
     : !matrices.length ? <p>Este presupuesto aún no tiene conceptos. Agrégalos primero: el porcentaje se calcula sobre su costo directo.</p>
     : <CalculadoraIndirectos projectId={id} matrices={matrices} inicial={datos} />}
     {!fallo && aplicados.length > 0 && <section className="space-y-2"><h2 className="text-lg font-bold">Últimos porcentajes aplicados</h2>
-      <div className="overflow-x-auto bg-white border border-line p-3"><table className="w-full"><thead><tr><th className="th">Fecha</th><th className="th text-right">Indirectos</th><th className="th text-right">Conceptos</th><th className="th" /></tr></thead>
+      <div className="overflow-x-auto bg-white border border-line rounded-md p-3"><table className="w-full"><thead><tr><th className="th">Fecha</th><th className="th text-right">Indirectos</th><th className="th text-right">Conceptos</th><th className="th" /></tr></thead>
         <tbody>{aplicados.map(h => <tr key={h.id} className={h.deshecho_at ? "text-slate-500" : ""}><td className="td whitespace-nowrap">{cuando(h.created_at)}</td><td className="td text-right">{Number(h.pct)} %</td><td className="td text-right">{h.n}</td>
           <td className="td text-right">{h.deshecho_at ? "Deshecho" : h.id === ultimo && !entrega && <DeshacerIndirectos id={h.id} />}</td></tr>)}</tbody></table></div></section>}
   </div>;

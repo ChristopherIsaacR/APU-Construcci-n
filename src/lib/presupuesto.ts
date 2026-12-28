@@ -1,4 +1,5 @@
 // Carga un presupuesto agrupado por partidas con subtotales, IVA y total. Lo usan la pantalla y la versión para imprimir.
+import { cache } from "react";
 import type { ctx } from "./org";
 import { copiaEntregada, type Entrega } from "./entrega";
 import { todas } from "./explosion";
@@ -12,13 +13,14 @@ export type Proyecto = { id: string; nombre: string; cliente: string | null; ubi
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 type Presupuesto = Awaited<ReturnType<typeof calcularPresupuesto>>;
+// Los pasos de la obra y la pantalla lo piden a la vez: se consulta una sola vez.
 // Si ya se entregó, devuelve la copia guardada ese día; si no, lo calcula con los precios de hoy
-export async function cargarPresupuesto(sb: SB, id: string): Promise<(NonNullable<Presupuesto> & { entrega: Entrega | null }) | null> {
+export const cargarPresupuesto = cache(async (sb: SB, id: string): Promise<(NonNullable<Presupuesto> & { entrega: Entrega | null }) | null> => {
   const e = await copiaEntregada<NonNullable<Presupuesto>>(sb, id, "presupuesto");
   if (e) return { ...e.copia, entrega: e.entrega };
   const p = await calcularPresupuesto(sb, id);
   return p && { ...p, entrega: null };
-}
+});
 
 export async function calcularPresupuesto(sb: SB, id: string) {
   const { data: p } = await sb.from("projects").select("*").eq("id", id).maybeSingle();

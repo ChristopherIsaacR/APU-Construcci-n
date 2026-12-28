@@ -1,4 +1,5 @@
 "use client";
+import { Espera } from "./Espera";
 import { useRef, useState } from "react";
 import { borrarVacias } from "@/app/actions";
 import { IconAlert, IconTrash } from "./icons";
@@ -20,5 +21,5 @@ export function BorrarVacias({ vacias }: { vacias: { id: string; clave: string }
         <p>No tienen insumos y no están en ningún presupuesto. Esta acción no se puede deshacer.</p><p className="max-h-40 overflow-y-auto break-words font-medium">{vacias.map(v => v.clave).join(", ")}</p></div></div>
       {error && <div role="alert" className="border-l-4 border-red-700 bg-red-50 p-3"><b className="text-red-800">{error.error}</b>{error.ayuda && <p>{error.ayuda}</p>}</div>}
       <div className="flex justify-end gap-2"><button type="button" className="btn2" onClick={() => dlg.current?.close()} autoFocus>Cancelar</button>
-        <button type="button" className="btn-danger" disabled={ocupado} onClick={si}><IconTrash />{ocupado ? "Eliminando…" : "Eliminar"}</button></div></div></dialog></div>;
+        <button type="button" className="btn-danger" disabled={ocupado} onClick={si}><IconTrash />{ocupado ? <Espera>Eliminando…</Espera> : "Eliminar"}</button></div></div></dialog></div>;
 }

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Navegacion";
 import { ctx } from "@/lib/org";
 import { todas } from "@/lib/explosion";
 import { faltaMigracion } from "@/lib/entrega";
@@ -40,8 +40,7 @@ export default async function Maquinaria({ searchParams }: { searchParams: Promi
   return <div className="space-y-5">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h1 className="text-2xl font-bold">Costo horario de maquinaria</h1>
-        <p className="text-sm text-slate-600 max-w-2xl">Cuánto cuesta cada hora que trabaja una máquina: lo que se desgasta, lo que consume y quien la opera. Ese es el precio que se usa en las matrices.</p></div>
-      <Link href="/insumos" className="btn2">Volver a insumos</Link></div>
+        <p className="text-sm text-slate-600 max-w-2xl">Cuánto cuesta cada hora que trabaja una máquina: lo que se desgasta, lo que consume y quien la opera. Ese es el precio que se usa en las matrices.</p></div></div>
     {error ? <div role="alert" className="border-l-4 border-red-700 bg-white p-3 text-sm">{faltaMigracion(error)
         ? <><b className="text-red-800">Falta un paso en la base de datos.</b><p>Corre la migración <b>0012_maquinaria.sql</b> en el editor SQL de Supabase y recarga esta página.</p></>
         : <><b className="text-red-800">No se pudieron leer las máquinas.</b><p>Recarga la página. Si sigue igual, avisa al desarrollador.</p></>}</div>
@@ -51,7 +50,7 @@ export default async function Maquinaria({ searchParams }: { searchParams: Promi
         : <Link href="/insumos/maquinaria?m=nueva" className="btn inline-flex items-center gap-1.5"><IconPlus />Nueva máquina</Link>}
       <section className="space-y-2"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold">Tus máquinas</h2>{elegida && <Link href="/insumos/maquinaria?m=nueva" className="btn2">Nueva máquina</Link>}</div>
         {!maquinas.length ? <p className="text-sm">Aún no hay maquinaria en el catálogo.</p> :
-        <div className="overflow-x-auto bg-white border border-line p-3"><table className="w-full text-sm"><thead><tr><th className="th">Clave</th><th className="th">Máquina</th><th className="th text-right">Precio</th><th className="th pl-4">Estado</th><th className="th" /></tr></thead>
+        <div className="overflow-x-auto bg-white border border-line rounded-md p-3"><table className="w-full text-sm"><thead><tr><th className="th">Clave</th><th className="th">Máquina</th><th className="th text-right">Precio</th><th className="th pl-4">Estado</th><th className="th" /></tr></thead>
           <tbody>{maquinas.map(x => { const s = estado(x); return <tr key={x.id} className={x.id === elegida?.id ? "font-medium" : ""}><td className="td whitespace-nowrap">{x.clave}</td><td className="td">{x.descripcion}</td>
             <td className="td text-right whitespace-nowrap">{mxn(x.precio)} / {x.unidad}</td><td className={`td pl-4 ${"ojo" in s && s.ojo ? "text-amber-900" : "text-slate-600"}`}>{s.texto}</td>
             <td className="td text-right">{esHora(x.unidad) && x.id !== elegida?.id && <Link className="btn2" href={`/insumos/maquinaria?m=${x.id}`}>{fichas.has(x.id) ? "Abrir" : "Calcular"}</Link>}</td></tr>; })}</tbody></table></div>}</section>

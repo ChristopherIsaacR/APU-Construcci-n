@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Navegacion";
 import { notFound } from "next/navigation";
 import { ctx } from "@/lib/org";
 import { faltaMigracion } from "@/lib/entrega";
@@ -17,9 +17,8 @@ export default async function Programa({ params }: { params: Promise<{ id: strin
 
   return <div className="space-y-5">
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><h1 className="text-2xl font-bold">Programa de obra</h1><p className="font-medium">{p.proyecto.nombre}</p>
-        <p className="text-sm text-slate-600 max-w-2xl">Cuándo se hace cada parte de la obra y cuánto dinero se ejecuta en cada periodo. Los importes van sin IVA.</p></div>
-      <Link href={`/proyectos/${id}`} className="btn2">Volver al presupuesto</Link></div>
+      <div><h1 className="text-2xl font-bold">Cuándo se hace cada trabajo</h1>
+        <p className="text-sm text-slate-600 max-w-2xl">Programa de obra: las fechas de cada parte y cuánto dinero se ejecuta en cada periodo. Los importes van sin IVA.</p></div></div>
     {error ? <div role="alert" className="border-l-4 border-red-700 bg-white p-3 text-sm">{faltaMigracion(error)
         ? <><b className="text-red-800">Falta un paso en la base de datos.</b><p>Corre la migración <b>0013_programa.sql</b> en el editor SQL de Supabase y recarga esta página.</p></>
         : <><b className="text-red-800">No se pudo leer el programa.</b><p>Recarga la página. Si sigue igual, avisa al desarrollador.</p></>}</div>

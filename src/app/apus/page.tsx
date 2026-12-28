@@ -1,10 +1,11 @@
-import Link from "next/link";
+import Link, { Buscador } from "@/components/Navegacion";
 import { ctx } from "@/lib/org";
 import { crearApu } from "../actions";
 import { mxn, TIPOS_APU } from "@/lib/fmt";
-import { IconPlus } from "@/components/icons";
+import { Ventana } from "@/components/Ventana";
 import { BorrarVacias } from "@/components/BorrarVacias";
 
+const AYUDA = [["concepto", "lo que va al presupuesto."], ["basico", "mezcla que se usa en otras matrices, como mortero o concreto hecho en obra."], ["cuadrilla", "grupo de trabajadores por jornada, como 1 oficial + 1 peón. Su unidad es jor."]];
 const POR_PAGINA = 100; // el precio de cada matriz se calcula al abrir la página
 export default async function Apus({ searchParams }: { searchParams: Promise<{ error?: string; q?: string; pag?: string }> }) {
   const { error, q = "", pag } = await searchParams;
@@ -18,23 +19,20 @@ export default async function Apus({ searchParams }: { searchParams: Promise<{ e
   const total = count ?? 0, liga = (x: number) => `/apus?${new URLSearchParams({ ...(q && { q }), pag: String(x) })}`;
   // Conceptos: precio unitario. Básicos y cuadrillas: costo directo (se usan dentro de otras matrices sin sobrecostos)
   const precios = await Promise.all((data ?? []).map(a => sb.rpc(a.tipo === "concepto" ? "apu_precio_unitario" : "apu_costo_directo", { p_apu: a.id })));
-  return (<div className="space-y-5"><h1 className="text-2xl font-bold">Matrices de APU</h1>
+  return (<div className="space-y-5"><div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold">Matrices de APU</h1>
+    {canWrite && <Ventana titulo="Nueva matriz" guardar="Crear matriz" accion={crearApu}>
+      <fieldset className="space-y-2 text-sm"><legend className="mb-1">Tipo</legend>{AYUDA.map(([k, t], n) => <label key={k} className="flex gap-2"><input type="radio" name="tipo" value={k} defaultChecked={!n} className="mt-1 shrink-0 accent-navy" /><span><b>{TIPOS_APU[k]}</b>: {t}</span></label>)}</fieldset>
+      <div className="grid sm:grid-cols-2 gap-3 text-sm"><label>Clave<input name="clave" className="inp" required maxLength={40} placeholder="Ej. MUR-01" /></label><label>Unidad<input name="unidad" className="inp" required maxLength={20} placeholder="m2, m3, jor" /></label></div>
+      <label className="block text-sm">Descripción<textarea name="descripcion" rows={3} className="inp" required maxLength={3000} placeholder="Ej. Muro de block 15 cm" /></label></Ventana>}</div>
     {error && <p role="alert" className="border-l-4 border-red-700 bg-white p-2 text-red-800">{error.slice(0, 300)}</p>}
-    {canWrite && <form action={crearApu} className="grid sm:grid-cols-5 gap-2 bg-white p-3 border border-line">
-      <select name="tipo" className="inp" aria-label="Tipo de matriz" title="Concepto: va al presupuesto. Básico: mortero, concreto hecho en obra. Cuadrilla: grupo de trabajadores por jornada.">
-        {Object.entries(TIPOS_APU).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-      <input name="clave" className="inp" placeholder="Clave" required /><input name="descripcion" className="inp sm:col-span-2" placeholder="Concepto (ej. Muro de block 15 cm)" required maxLength={3000} />
-      <input name="unidad" className="inp" placeholder="Unidad (m2, m3, jor)" required />
-      <button className="btn sm:col-span-5 inline-flex items-center justify-center gap-1.5"><IconPlus />Crear matriz</button>
-      <p className="sm:col-span-5 text-sm text-slate-600"><b>Concepto</b>: lo que va al presupuesto. <b>Básico</b>: mezcla que se usa en otras matrices (mortero, concreto hecho en obra). <b>Cuadrilla</b>: grupo de trabajadores por jornada (1 oficial + 1 peón), con unidad <i>jor</i>.</p></form>}
-    {(total > 10 || q || n > 1) && <form className="flex flex-wrap items-center gap-2"><input name="q" defaultValue={q} className="inp max-w-sm" placeholder="Buscar por clave o descripción" aria-label="Buscar matriz" /><button className="btn2">Buscar</button>
-      <span className="text-sm text-slate-600">{total} {total === 1 ? "matriz" : "matrices"}</span>{q && <Link className="text-sm underline" href="/apus">Ver todas</Link>}</form>}
+    {(total > 10 || q || n > 1) && <Buscador ruta="/apus" className="flex flex-wrap items-center gap-2"><input name="q" defaultValue={q} className="inp max-w-sm" placeholder="Buscar por clave o descripción" aria-label="Buscar matriz" /><button className="btn2">Buscar</button>
+      <span className="text-sm text-slate-600">{total} {total === 1 ? "matriz" : "matrices"}</span>{q && <Link className="text-sm underline" href="/apus">Ver todas</Link>}</Buscador>}
     {!!vacias?.length && <BorrarVacias vacias={vacias} />}
-    {!data?.length ? <p>{q ? `No hay matrices con «${q.slice(0, 60)}».` : "Todavía no tienes matrices. Crea la primera arriba."}</p> :
-    <table className="w-full"><thead><tr><th className="th">Clave</th><th className="th">Concepto</th><th className="th">Tipo</th><th className="th">Unidad</th><th className="th text-right">Precio</th></tr></thead>
-      <tbody>{data.map((a, k) => <tr key={a.id}><td className="td"><Link className="underline" href={`/apus/${a.id}`}>{a.clave}</Link></td><td className="td"><div className="line-clamp-3" title={a.descripcion}>{a.descripcion}</div></td>
-        <td className="td">{TIPOS_APU[a.tipo] ?? "Concepto"}</td><td className="td">{a.unidad}</td>
-        <td className="td text-right">{mxn(precios[k].data)}{a.tipo !== "concepto" && <div className="text-xs text-slate-600">costo directo</div>}</td></tr>)}</tbody></table>}
+    {!data?.length ? <p>{q ? `No hay matrices con «${q.slice(0, 60)}».` : "Todavía no tienes matrices. Crea la primera con «Nueva matriz»."}</p> :
+    <div className="bg-white border border-line rounded-md px-3 pb-1 overflow-x-auto"><table className="w-full"><thead><tr><th className="th">Clave</th><th className="th">Concepto</th><th className="th hidden sm:table-cell">Tipo</th><th className="th hidden sm:table-cell">Unidad</th><th className="th text-right !pr-0">Precio</th></tr></thead>
+      <tbody>{data.map((a, k) => <tr key={a.id} className="align-top hover:bg-paper"><td className="td"><Link className="underline" href={`/apus/${a.id}`}>{a.clave}</Link></td><td className="td"><div className="line-clamp-3" title={a.descripcion}>{a.descripcion}</div><div className="sm:hidden text-sm text-slate-600">{TIPOS_APU[a.tipo] ?? "Concepto"} · {a.unidad}</div></td>
+        <td className="td hidden sm:table-cell">{TIPOS_APU[a.tipo] ?? "Concepto"}</td><td className="td hidden sm:table-cell">{a.unidad}</td>
+        <td className="td text-right !pr-0">{mxn(precios[k].data)}{a.tipo !== "concepto" && <div className="text-xs text-slate-600">costo directo</div>}</td></tr>)}</tbody></table></div>}
     {total > POR_PAGINA && <nav aria-label="Páginas" className="flex items-center gap-3 text-sm">{n > 1 && <Link className="btn2" href={liga(n - 1)}>Anterior</Link>}
       <span>Página {n} de {Math.ceil(total / POR_PAGINA)}</span>{n * POR_PAGINA < total && <Link className="btn2" href={liga(n + 1)}>Siguiente</Link>}</nav>}</div>);
 }

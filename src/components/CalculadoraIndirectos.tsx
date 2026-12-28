@@ -1,4 +1,5 @@
 "use client";
+import { Espera } from "./Espera";
 import { useRef, useState } from "react";
 import { deshacerIndirectos, guardarIndirectos } from "@/app/proyectos/[id]/indirectos/actions";
 import { mxn } from "@/lib/fmt";
@@ -49,23 +50,23 @@ export function CalculadoraIndirectos({ projectId, matrices, inicial }: { projec
   const campo = (k: string, titulo: string, ayuda: string) => <label key={k} className="text-sm flex items-start justify-between gap-3 py-1"><span>{titulo}{ayuda && <span className="block text-xs text-slate-600">{ayuda}</span>}</span>
     <input type="number" min={0} step="any" inputMode="decimal" placeholder="0" value={t[k]} onChange={e => pon(k, e.target.value)} aria-invalid={!valido(t[k])} className={`inp w-32 shrink-0 text-right ${valido(t[k]) ? "" : "border-red-700"}`} /></label>;
   const grupo = (g: Grupo) => GRUPOS[g].map(([k, titulo, ayuda]) => campo(`${g}.${k}`, titulo, ayuda));
-  const total = (q: string, v: string) => <p className="flex justify-between gap-3 border-t border-ink pt-1 text-sm font-bold"><span>{q}</span><span>{v}</span></p>;
+  const total = (q: string, v: string) => <p className="flex justify-between gap-3 border-t border-navy pt-1 text-sm font-bold"><span>{q}</span><span>{v}</span></p>;
 
   return <div className="space-y-5">
     <div role="note" className="border-l-4 border-amber-500 bg-amber-50 p-3 text-sm flex items-start gap-2"><span className="text-amber-700 shrink-0 mt-0.5"><IconAlert /></span>
       <p><b className="text-amber-900">Escribe los gastos sin IVA y no repitas lo que ya está en las matrices.</b> La herramienta menor y el equipo de seguridad ya se cobran ahí, como porcentaje de la mano de obra. Deja vacío lo que no aplique.</p></div>
 
     <div className="grid lg:grid-cols-2 gap-5 items-start">
-      <section className="bg-white border border-line p-4 space-y-3"><div><h2 className="font-bold">1. Oficina central</h2><p className="text-sm text-slate-600">Lo que gasta la empresa <b>cada mes</b>, haya o no esta obra. Se reparte entre todas las obras del año.</p></div>
+      <section className="bg-white border border-line rounded-md p-4 space-y-3"><div><h2 className="font-bold">1. Oficina central</h2><p className="text-sm text-slate-600">Lo que gasta la empresa <b>cada mes</b>, haya o no esta obra. Se reparte entre todas las obras del año.</p></div>
         <div>{grupo("central")}</div>{total("Gasto en un año (12 meses)", mxn(r.centralAnual))}
         {campo("cd_anual", "Costo directo de todas tus obras en un año", "Materiales, mano de obra y maquinaria, sin indirectos ni utilidad. Incluye esta obra.")}
         {d.cd_anual > 0 && d.meses <= 12 && d.cd_anual < cd && <Ojo>Ese costo anual es menor que el de esta obra sola ({mxn(cd)}). Revísalo.</Ojo>}</section>
-      <section className="bg-white border border-line p-4 space-y-3"><div><h2 className="font-bold">2. Oficina de campo</h2><p className="text-sm text-slate-600">Lo que gastas solo por esta obra.</p></div>
+      <section className="bg-white border border-line rounded-md p-4 space-y-3"><div><h2 className="font-bold">2. Oficina de campo</h2><p className="text-sm text-slate-600">Lo que gastas solo por esta obra.</p></div>
         {campo("meses", "¿Cuántos meses dura la obra?", "Puede llevar decimales: 1.5 es mes y medio.")}
         <div><h3 className="text-sm font-medium">Cada mes</h3>{grupo("campo")}</div>
         <div><h3 className="text-sm font-medium">Una sola vez</h3>{grupo("unicos")}</div>{total("Gasto en toda la obra", mxn(r.campoTotal))}</section></div>
 
-    <section className="bg-white border border-line p-4 space-y-3"><h2 className="font-bold">3. Resultado</h2>
+    <section className="bg-white border border-line rounded-md p-4 space-y-3"><h2 className="font-bold">3. Resultado</h2>
       {sinCosto > 0 && <Ojo><b>{sinCosto === 1 ? "1 concepto todavía está en $0." : `${sinCosto} conceptos todavía están en $0.`}</b> El costo directo de la obra está incompleto, así que el porcentaje sale más alto de lo real. Termina sus análisis y vuelve a calcular.</Ojo>}
       {falta ? <Fallo e={falta} /> : !hayGastos ? <p className="text-sm">Escribe tus gastos para ver el porcentaje.</p> : <div className="overflow-x-auto"><table className="w-full text-sm"><tbody>
         <tr><td className="td">Oficina central</td><td className="td text-right">{mxn(r.centralAnual)} ÷ {mxn(d.cd_anual)}</td><td className="td text-right">{pc(r.pctCentral)}</td></tr>
@@ -80,7 +81,7 @@ export function CalculadoraIndirectos({ projectId, matrices, inicial }: { projec
             <td className="td text-right">{mxn(m.costo)}</td><td className="td text-right whitespace-nowrap">{pc(m.pct)}</td><td className="td text-right whitespace-nowrap font-medium">{pc(r.pct)}</td></tr>)}</tbody></table></div></>)}
       {listo && <p role="status" className="border-l-4 border-green-700 bg-green-50 p-3 text-sm flex gap-2"><span className="text-green-700 shrink-0"><IconCheck /></span>{listo}</p>}
       {error && <Fallo e={error} />}
-      {hayGastos && <div className="flex flex-wrap gap-2">{cambian.length > 0 && <button type="button" className="btn" disabled={ocupado || !elegidos.length} onClick={() => dlg.current?.showModal()}>{ocupado ? "Guardando…" : `Poner ${pc(r.pct)} en ${conceptos(elegidos.length)}`}</button>}
+      {hayGastos && <div className="flex flex-wrap gap-2">{cambian.length > 0 && <button type="button" className="btn" disabled={ocupado || !elegidos.length} onClick={() => dlg.current?.showModal()}>{ocupado ? <Espera>Guardando…</Espera> : `Poner ${pc(r.pct)} en ${conceptos(elegidos.length)}`}</button>}
         <button type="button" className="btn2" disabled={ocupado || !!malo} onClick={() => guardar(false)}>Solo guardar los gastos</button></div>}
     </section>
 
@@ -106,5 +107,5 @@ export function DeshacerIndirectos({ id }: { id: string }) {
       <h2 className="font-bold text-lg">¿Regresar los indirectos anteriores?</h2>
       <p className="text-sm text-slate-600">Los gastos que capturaste no se borran. Si después cambiaste el porcentaje de una matriz a mano, ese se queda como lo dejaste.</p>
       {error && <Fallo e={error} />}
-      <div className="flex justify-end gap-2"><button type="button" className="btn2" onClick={() => dlg.current?.close()} autoFocus>Cancelar</button><button type="button" className="btn" disabled={ocupado} onClick={si}>{ocupado ? "Deshaciendo…" : "Sí, deshacer"}</button></div></div></dialog></>;
+      <div className="flex justify-end gap-2"><button type="button" className="btn2" onClick={() => dlg.current?.close()} autoFocus>Cancelar</button><button type="button" className="btn" disabled={ocupado} onClick={si}>{ocupado ? <Espera>Deshaciendo…</Espera> : "Sí, deshacer"}</button></div></div></dialog></>;
 }

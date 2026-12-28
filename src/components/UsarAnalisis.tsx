@@ -1,5 +1,6 @@
 "use client";
-import Link from "next/link";
+import { Espera } from "./Espera";
+import Link from "@/components/Navegacion";
 import { useRef, useState } from "react";
 import { usarAnalisis } from "@/app/buscar/actions";
 import { IconCheck, IconCopy } from "./icons";
@@ -26,6 +27,6 @@ export function UsarAnalisis({ apu, clave, unidad, obras }: { apu: string; clave
         <label className="text-sm flex items-start gap-2"><input type="checkbox" className="mt-1" checked={copia} onChange={e => setCopia(e.target.checked)} /><span><b>Hacer una copia aparte</b><br />{copia ? "Podrás cambiarla sin afectar a las otras obras." : "Las dos obras usarán la misma matriz: si la cambias en una, cambia en la otra."}</span></label>
         <p className="text-sm text-slate-600">Se agrega con los precios de insumos de hoy y sus mismos porcentajes de indirectos y utilidad.</p>
         {error && <div role="alert" className="border-l-4 border-red-700 bg-red-50 p-3 text-sm"><b className="text-red-800">{error.error}</b>{error.ayuda && <p>{error.ayuda}</p>}</div>}
-        <div className="flex justify-end gap-2"><button type="button" className="btn2" onClick={() => dlg.current?.close()}>Cancelar</button><button type="button" className="btn" disabled={ocupado || !obra || !(n > 0)} onClick={agregar}>{ocupado ? "Agregando…" : "Agregar"}</button></div></>}
+        <div className="flex justify-end gap-2"><button type="button" className="btn2" onClick={() => dlg.current?.close()}>Cancelar</button><button type="button" className="btn" disabled={ocupado || !obra || !(n > 0)} onClick={agregar}>{ocupado ? <Espera>Agregando…</Espera> : "Agregar"}</button></div></>}
     </div>}</dialog></>;
 }

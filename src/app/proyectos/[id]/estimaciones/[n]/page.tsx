@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Navegacion";
 import { notFound, redirect } from "next/navigation";
 import { ctx } from "@/lib/org";
 import { cargarEstimaciones } from "@/lib/cargarEstimaciones";
@@ -19,7 +19,7 @@ export default async function PaginaEstimacion({ params, searchParams }: { param
   if (!nueva && !e) notFound();
   const numero = e?.numero ?? (ult?.numero ?? 0) + 1, previas = lista.filter(y => y.numero < numero);
   return <div className="space-y-5">
-    <div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-2xl font-bold">Estimación {numero}</h1><p className="font-medium">{p.proyecto.nombre}</p></div>
+    <div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-2xl font-bold">Estimación {numero}</h1></div>
       <Link href={base} className="btn2">Volver a estimaciones</Link></div>
     {e?.pagada_at && e === ult && <div className="border-l-4 border-slate-400 bg-white p-3 text-sm flex flex-wrap items-center justify-between gap-3"><p><b>Ya está marcada como pagada, por eso no se puede cambiar.</b>{canWrite && " Para corregirla, primero quita el pago."}</p>{canWrite && <AccionesEstimacion projectId={id} id={e.id} numero={e.numero} pagada ultima />}</div>}
     <EditorEstimacion key={`${n} ${e?.pagada_at ?? ""}`} projectId={id} numero={numero} grupos={p.grupos.filter(g => g.conceptos.length)} conceptos={p.conceptos} iva={Number(p.proyecto.iva_pct)} previas={previas} membretes={membretes} recienGuardada={!!guardada}

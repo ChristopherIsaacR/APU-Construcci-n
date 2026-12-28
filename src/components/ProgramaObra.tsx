@@ -1,5 +1,6 @@
 "use client";
-import Link from "next/link";
+import { Espera } from "./Espera";
+import Link from "@/components/Navegacion";
 import { useEffect, useRef, useState } from "react";
 import { guardarPrograma } from "@/app/proyectos/[id]/programa/actions";
 import { mxn } from "@/lib/fmt";
@@ -44,13 +45,13 @@ export function ProgramaObra({ projectId, grupos, inicial, version: v0, edita, m
   }
 
   const largo = tiene ? p.a! - p.de! + 1 : 1, cada = Math.ceil(p.periodos.length / 4);
-  const barra = (de: number | undefined, a: number | undefined, fuerte: boolean) => de !== undefined && <div className={`absolute top-1/2 -translate-y-1/2 rounded-sm ${fuerte ? "h-2 bg-ink" : "h-3.5 bg-hard"}`} title={`${corta(de, true)} a ${corta(a!, true)}`}
+  const barra = (de: number | undefined, a: number | undefined, fuerte: boolean) => de !== undefined && <div className={`absolute top-1/2 -translate-y-1/2 rounded-sm ${fuerte ? "h-2 bg-navy" : "h-3.5 bg-hard"}`} title={`${corta(de, true)} a ${corta(a!, true)}`}
     style={{ left: `${(de - p.de!) / largo * 100}%`, width: `max(3px, ${(a! - de + 1) / largo * 100}%)` }} />;
   const fondo = <div className="absolute inset-0 flex" aria-hidden>{p.periodos.length <= 60 && p.periodos.map(x => <div key={x.de} className="border-l border-line h-full" style={{ width: `${(x.a - x.de + 1) / largo * 100}%` }} />)}</div>;
   const fecha = (ids: string[], k: 0 | 1, v: string, de: string, mal: boolean) => <input type="date" value={v} onChange={e => pon(ids, k, e.target.value)} aria-label={`${k ? "Fin" : "Inicio"} de ${de}`} aria-invalid={mal} className={`inp w-32 !px-1.5 text-sm ${mal ? "border-red-700" : ""}`} />;
 
   return <div className="space-y-5">
-    <section className="bg-white border border-line p-4 space-y-3"><h2 className="font-bold">1. Plazo de la obra</h2>
+    <section className="bg-white border border-line rounded-md p-4 space-y-3"><h2 className="font-bold">1. Plazo de la obra</h2>
       <div className="grid sm:grid-cols-4 gap-3">
         <label className="text-sm">Empieza<input type="date" className="inp mt-1" value={d.inicio} disabled={!edita} onChange={e => cambia({ inicio: e.target.value })} /></label>
         <label className="text-sm">Termina<input type="date" className="inp mt-1" value={d.fin} disabled={!edita} onChange={e => cambia({ fin: e.target.value })} /></label>
@@ -60,7 +61,7 @@ export function ProgramaObra({ projectId, grupos, inicial, version: v0, edita, m
         <p className="text-sm text-slate-600">{plazo ?? (tiene ? "Cambiar el plazo no mueve las fechas de abajo. Para acomodarlas otra vez, usa este botón." : "Acomoda las partidas una tras otra, con más tiempo a las que cuestan más. Es solo un punto de partida: después las ajustas.")}</p></div>}
       {descansa.length > 0 && <Ojo>{descansa.map(x => new Date(x * 864e5).toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })).join(" y ")}: ese día no se trabaja, según lo que elegiste. No cuenta para repartir el dinero.</Ojo>}</section>
 
-    <section className="bg-white border border-line p-4 space-y-3"><h2 className="font-bold">2. Fechas de cada concepto</h2>
+    <section className="bg-white border border-line rounded-md p-4 space-y-3"><h2 className="font-bold">2. Fechas de cada concepto</h2>
       {p.malas.length > 0 && <div role="alert" className="border-l-4 border-red-700 bg-red-50 p-2 text-sm"><b className="text-red-800">Revisa las fechas de {claves(p.malas)}.</b> Falta una, o termina antes de empezar.</div>}
       {tiene && p.sinFecha.length > 0 && <Ojo><b>{n(p.sinFecha.length)} sin fecha: {claves(p.sinFecha)}.</b> Su dinero no aparece en el programa. {edita && !plazo && <button type="button" className="underline" onClick={completar}>Ponerles las de su partida</button>}</Ojo>}
       {p.fuera.length > 0 && <Ojo><b>{claves(p.fuera)}</b> se {p.fuera.length === 1 ? "sale" : "salen"} del plazo de la obra. Ajusta sus fechas o cambia el plazo.</Ojo>}
@@ -76,13 +77,13 @@ export function ProgramaObra({ projectId, grupos, inicial, version: v0, edita, m
             {edita ? <><td className="td">{fecha([f.id], 0, a, f.clave, m)}</td><td className="td">{fecha([f.id], 1, b, f.clave, m)}</td></> : <td className="td" colSpan={2}>{f.de !== undefined ? `${corta(f.de)} a ${corta(f.a!, true)}` : "Sin fecha"}</td>}
             <td className="td text-right">{mxn(f.importe)}</td><td className="td !pr-0"><div className="relative h-7">{fondo}{barra(f.de, f.a, false)}</div></td></tr>; })}</tbody>; })}</table></div></section>
 
-    <section className="bg-white border border-line p-4 space-y-3"><h2 className="font-bold">3. Dinero por periodo</h2>
+    <section className="bg-white border border-line rounded-md p-4 space-y-3"><h2 className="font-bold">3. Dinero por periodo</h2>
       {!tiene ? <p className="text-sm">Pon las fechas para ver cuánto se ejecuta en cada periodo.</p> : <div className="overflow-auto max-h-[28rem]"><table className="w-full text-sm"><thead className="sticky top-0 bg-white"><tr><th className="th">Periodo</th><th className="th text-right">Importe</th><th className="th text-right">Acumulado</th><th className="th text-right">Avance</th><th className="th w-1/3"><span className="sr-only">Gráfica</span></th></tr></thead>
         <tbody>{p.periodos.map((x, i) => { const av = p.total ? p.acumulado[i] / p.total * 100 : 0; return <tr key={x.de}><td className="td whitespace-nowrap">{x.nombre}</td><td className="td text-right">{mxn(p.totales[i])}</td><td className="td text-right">{mxn(p.acumulado[i])}</td><td className="td text-right">{av.toFixed(1)} %</td>
           <td className="td"><div className="h-2.5 bg-paper"><div className="h-full bg-hard" style={{ width: `${Math.min(100, av)}%` }} /></div></td></tr>; })}</tbody></table></div>}
       {error && <div role="alert" className="border-l-4 border-red-700 bg-red-50 p-3 text-sm"><b className="text-red-800">{error.error}</b>{error.ayuda && <p>{error.ayuda}</p>}</div>}
       {listo && <p role="status" className="border-l-4 border-green-700 bg-green-50 p-3 text-sm flex gap-2"><span className="text-green-700 shrink-0"><IconCheck /></span>Programa guardado. Ya puedes descargarlo en PDF.</p>}
-      <div className="flex flex-wrap items-center gap-3">{edita && <button type="button" className="btn" disabled={ocupado || !sucio || !!plazo || p.malas.length > 0} onClick={guardar}>{ocupado ? "Guardando…" : "Guardar programa"}</button>}
+      <div className="flex flex-wrap items-center gap-3">{edita && <button type="button" className="btn" disabled={ocupado || !sucio || !!plazo || p.malas.length > 0} onClick={guardar}>{ocupado ? <Espera>Guardando…</Espera> : "Guardar programa"}</button>}
         {sucio ? <span className="text-sm text-slate-600">{plazo ?? (p.malas.length ? "Corrige las fechas marcadas en rojo para poder guardar." : "Tienes cambios sin guardar. Guárdalos para descargar el PDF.")}</span> : version > 0 && tiene && <><ElegirEmpresa href={`/proyectos/${projectId}/programa/imprimir`} texto="Descargar PDF" membretes={membretes} /><Link className="btn2" href={`/proyectos/${projectId}/programa/suministros`}>Ver materiales, mano de obra y maquinaria</Link></>}</div></section>
 
     <dialog ref={dlg} className="dlg" aria-labelledby="reproponer"><div className="p-5 space-y-4 max-w-md"><h2 id="reproponer" className="font-bold text-lg">¿Cambiar todas las fechas?</h2>

@@ -1,8 +1,10 @@
 "use client";
-import { useMemo, useState } from "react";
+import { Espera } from "./Espera";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { crearDesdeCatalogo, parecidasIA, type UsoIA } from "@/app/actions";
 import { detectar, emparejar, leerCatalogo, letra, MAX_CONCEPTOS, mejorHoja, mismaUnidad, type Campo, type Formato, type MatrizCat } from "@/lib/catalogo";
+import { tomarCatalogo } from "@/lib/catalogoPendiente";
 import { leerHojas } from "@/lib/importar";
 import { IconAlert, IconCheck } from "./icons";
 
@@ -18,7 +20,7 @@ const Fallo = ({ e }: { e: Aviso }) => <div role="alert" className="border-l-4 b
 
 // Catálogo del cliente → presupuesto con partidas y cantidades. Cada concepto usa una matriz que ya existe o crea una vacía.
 export function CatalogoLicitacion({ matrices, uso: usoInicial }: { matrices: MatrizCat[]; uso: UsoIA }) {
-  const r = useRouter();
+  const r = useRouter(), campo = useRef<HTMLInputElement>(null);
   const [archivo, setArchivo] = useState<Hojas | null>(null), [hoja, setHoja] = useState(0), [formato, setFormato] = useState<Formato>(VACIO), [detectado, setDetectado] = useState(false);
   const [nombre, setNombre] = useState(""), [cliente, setCliente] = useState("");
   const [pct, setPct] = useState<Record<string, string>>({ indirecto_pct: "0", financiamiento_pct: "0", utilidad_pct: "0", cargos_pct: "0", herramienta_pct: "3", seguridad_pct: "2" });
@@ -50,6 +52,12 @@ export function CatalogoLicitacion({ matrices, uso: usoInicial }: { matrices: Ma
       setError({ error: nuestro ? m : "No se pudo leer el archivo.", ayuda: "Ábrelo en Excel, elige «Guardar como» y guárdalo como «Libro de Excel (.xlsx)». Si tiene contraseña, quítasela." });
     } finally { setEstado(""); }
   }
+  // Lo que se eligió en «Nueva obra» llega ya cargado
+  useEffect(() => {
+    const p = tomarCatalogo(); if (!p) return;
+    const d = new DataTransfer(); d.items.add(p.archivo); if (campo.current) campo.current.files = d.files; // que el campo muestre el nombre del archivo
+    setNombre(p.nombre); setCliente(p.cliente); elegir(p.archivo);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const cambiaFormato = (f: Formato) => { reinicia(); setFormato(f); };
 
   // Qué matriz usa cada concepto: la que eligió el usuario; si no, la idéntica; si no, una nueva
@@ -99,11 +107,11 @@ export function CatalogoLicitacion({ matrices, uso: usoInicial }: { matrices: Ma
   const muestra = (i: number) => { const f = formato.encabezado >= 0 ? celdas[formato.encabezado]?.[i] : celdas.slice(0, 60).map(x => x?.[i]).find(x => x != null && x !== ""); return f == null || f === "" ? "" : ` · ${String(f).slice(0, 30)}`; };
 
   return <div className="space-y-5">
-    <section className="bg-white border border-line p-4 space-y-3">
+    <section className="bg-white border border-line rounded-md p-4 space-y-3">
       <h2 className="font-bold">1. Sube el catálogo</h2>
       <p className="text-sm text-slate-600">Excel (.xlsx) o CSV, hasta 5 MB y {MAX_CONCEPTOS.toLocaleString("es-MX")} conceptos. Debe tener descripción, unidad y cantidad. No importa si trae carátula, partidas o subtotales.</p>
-      <input type="file" accept=".xlsx,.xls,.csv" disabled={ocupado} onChange={e => elegir(e.target.files?.[0])} className="text-sm" aria-label="Catálogo de conceptos" />
-      {estado === "leyendo" && <p role="status" className="text-sm">Leyendo el archivo…</p>}
+      <input ref={campo} type="file" accept=".xlsx,.xls,.csv" disabled={ocupado} onChange={e => elegir(e.target.files?.[0])} className="archivo" aria-label="Catálogo de conceptos" />
+      {estado === "leyendo" && <p role="status" className="text-sm"><Espera>Leyendo el archivo…</Espera></p>}
       {archivo && archivo.hojas.length > 1 && <label className="block text-sm max-w-sm">Hoja del archivo<select className="inp" value={hoja} onChange={e => usaHoja(archivo.hojas, Number(e.target.value))}>
         {archivo.hojas.map((h, i) => <option key={i} value={i}>{h.sheet}</option>)}</select></label>}
       {archivo && <details open={!detectado || !cat?.conceptos.length} className="text-sm border border-line p-3"><summary className="cursor-pointer font-medium">
@@ -118,7 +126,7 @@ export function CatalogoLicitacion({ matrices, uso: usoInicial }: { matrices: Ma
     </section>
 
     {cat && destinos.length > 0 && <>
-      <section className="bg-white border border-line p-4 space-y-3">
+      <section className="bg-white border border-line rounded-md p-4 space-y-3">
         <h2 className="font-bold">2. Datos de la obra</h2>
         <div className="grid sm:grid-cols-2 gap-3"><label className="text-sm">Nombre de la obra<input className="inp" value={nombre} onChange={e => setNombre(e.target.value)} maxLength={200} /></label>
           <label className="text-sm">Cliente <span className="text-slate-600">(opcional)</span><input className="inp" value={cliente} onChange={e => setCliente(e.target.value)} maxLength={200} /></label></div>
@@ -127,14 +135,14 @@ export function CatalogoLicitacion({ matrices, uso: usoInicial }: { matrices: Ma
           <p className="text-sm text-slate-600">Se ponen de una vez en todas las matrices nuevas. Después puedes cambiarlos en cada una.{!(Number(pct.indirecto_pct) > 0 || Number(pct.utilidad_pct) > 0) && <b className="text-amber-900"> Con indirectos y utilidad en 0, cobrarías solo el costo.</b>}</p></fieldset>}
       </section>
 
-      <section className="bg-white border border-line p-4 space-y-3">
+      <section className="bg-white border border-line rounded-md p-4 space-y-3">
         <h2 className="font-bold">3. Revisa los conceptos</h2>
         <p className="text-sm"><b>{cuantos(incluidos.length, "concepto", "conceptos")}</b> en {cuantos(cat.partidas.length, "partida", "partidas")}. {conMatriz > 0 && <>{conMatriz} {conMatriz === 1 ? "usa una matriz que ya tienes" : "usan matrices que ya tienes"}. </>}{gruposNuevos.size > 0 && <>Se {gruposNuevos.size === 1 ? "crea 1 matriz nueva, vacía" : `crean ${gruposNuevos.size} matrices nuevas, vacías`}: después les armas su análisis.</>} El presupuesto sale con las claves y descripciones del cliente, aunque uses otra matriz.</p>
         {cat.problemas.length > 0 && <details open className="text-sm border-l-4 border-red-700 bg-red-50 p-2"><summary className="cursor-pointer font-bold text-red-800">{cat.problemas.length === 1 ? "1 renglón no entra al presupuesto" : `${cat.problemas.length} renglones no entran al presupuesto`}</summary>
           <p>Corrígelos en el Excel y vuelve a subirlo.</p><ul className="list-disc pl-5 max-h-40 overflow-y-auto">{cat.problemas.slice(0, 200).map(p => <li key={p.fila}>Fila {p.fila}: {p.texto}</li>)}</ul></details>}
 
         {hayConceptos && gruposNuevos.size > 0 && <div className="bg-paper p-3 text-sm space-y-2">
-          <div className="flex flex-wrap items-center gap-3"><button type="button" className="btn2" onClick={comparar} disabled={ocupado || !!uso?.agotado}>✦ {estado === "comparando" ? "Comparando… puede tardar un minuto" : "Buscar matrices parecidas con IA"}</button>
+          <div className="flex flex-wrap items-center gap-3"><button type="button" className="btn2" onClick={comparar} disabled={ocupado || !!uso?.agotado}>{estado === "comparando" ? <Espera>Comparando… puede tardar un minuto</Espera> : "✦ Buscar matrices parecidas con IA"}</button>
             {uso && <span className="text-slate-600">{uso.agotado ? "Se agotó el uso gratuito de hoy." : `Gasta 1 de los ${uso.limite} usos de hoy (llevas ${uso.usadas}).`}</span>}</div>
           <p className="text-slate-600">Sirve si el cliente describe distinto un trabajo que ya tienes analizado. Se envían a la IA las descripciones de los conceptos{gruposNuevos.size > MAX_IA && ` (los primeros ${MAX_IA})`} y de tus matrices, no el nombre de la obra ni del cliente. La IA puede equivocarse.</p>
           {msgIA && <p role="status" className="font-medium">{msgIA}</p>}</div>}
@@ -157,7 +165,7 @@ export function CatalogoLicitacion({ matrices, uso: usoInicial }: { matrices: Ma
       </section>
 
       {error && <Fallo e={error} />}
-      <div className="flex flex-wrap items-center gap-3"><button type="button" className="btn inline-flex items-center gap-1.5" onClick={crear} disabled={ocupado || !incluidos.length}><IconCheck />{estado === "guardando" ? "Creando…" : `Crear presupuesto con ${cuantos(incluidos.length, "concepto", "conceptos")}`}</button>
+      <div className="flex flex-wrap items-center gap-3"><button type="button" className="btn inline-flex items-center gap-1.5" onClick={crear} disabled={ocupado || !incluidos.length}><IconCheck />{estado === "guardando" ? <Espera>Creando…</Espera> : `Crear obra con ${cuantos(incluidos.length, "concepto", "conceptos")}`}</button>
         <span className="text-sm text-slate-600">Se guarda todo junto; si algo falla, no se guarda nada.</span></div>
     </>}
     {error && !destinos.length && <Fallo e={error} />}

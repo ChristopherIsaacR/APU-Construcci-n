@@ -1,4 +1,5 @@
 "use client";
+import { Enviar } from "@/components/Navegacion";
 import { useRef } from "react";
 import { borrar, borrarApu, borrarInsumo } from "@/app/actions";
 import { IconAlert, IconTrash } from "./icons";
@@ -8,7 +9,7 @@ export function DelBtn({ tabla, id, volver, texto, que = "este registro" }: { ta
   const dlg = useRef<HTMLDialogElement>(null);
   return (<>
     <button type="button" onClick={() => dlg.current?.showModal()} title={texto ?? "Eliminar"} aria-label={texto ?? "Eliminar"}
-      className={texto ? "btn-danger" : "icon-btn text-red-700 hover:bg-red-50"}><IconTrash />{texto}</button>
+      className={texto ? "btn-danger" : "icon-btn text-red-700 hover:bg-red-700 hover:text-white"}><IconTrash />{texto}</button>
     <dialog ref={dlg} className="dlg" onClick={e => { if (e.target === dlg.current) dlg.current?.close(); }}>
       <form action={tabla === "insumos" ? borrarInsumo : tabla === "apus" ? borrarApu : borrar} className="p-5 space-y-4 max-w-sm">
         <input type="hidden" name="tabla" value={tabla} /><input type="hidden" name="id" value={id} /><input type="hidden" name="volver" value={volver} />
@@ -16,7 +17,7 @@ export function DelBtn({ tabla, id, volver, texto, que = "este registro" }: { ta
           <div><h2 className="font-bold text-lg">¿Eliminar {que}?</h2><p className="text-sm text-slate-600 mt-1">Esta acción no se puede deshacer.</p></div></div>
         <div className="flex justify-end gap-2">
           <button type="button" className="btn2" onClick={() => dlg.current?.close()} autoFocus>Cancelar</button>
-          <button className="btn-danger"><IconTrash />Eliminar</button></div>
+          <Enviar className="btn-danger"><IconTrash />Eliminar</Enviar></div>
       </form>
     </dialog></>);
 }

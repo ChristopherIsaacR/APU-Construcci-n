@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Navegacion";
 import { ctx } from "@/lib/org";
 import { mxn } from "@/lib/fmt";
 import { faltaMigracion } from "@/lib/entrega";
@@ -24,7 +24,7 @@ export default async function Buscar({ searchParams }: { searchParams: Promise<{
       {nombres.length > 0 && <p className="text-sm"><b>Obras con ese nombre o cliente:</b> {nombres.map((o, i) => <span key={o.id}>{i > 0 && ", "}<Link className="underline" href={`/proyectos/${o.id}`}>{o.nombre}</Link></span>)}</p>}
       {!filas.length ? <p>No hay análisis con «{q}». Prueba con menos palabras, por ejemplo solo «block».</p> : <>
         <p className="text-sm text-slate-600">{filas.length >= LIMITE ? `Se muestran los primeros ${LIMITE}, de la obra más reciente a la más antigua. Agrega palabras para acercarte más.` : `${filas.length === 1 ? "1 análisis" : `${filas.length} análisis`}, de la obra más reciente a la más antigua.`}</p>
-        <div className="overflow-x-auto bg-white border border-line p-3"><table className="w-full min-w-[48rem] text-sm"><thead><tr><th className="th">Obra</th><th className="th">Análisis</th><th className="th">Unidad</th><th className="th text-right">Precio en esa obra</th><th className="th text-right">Precio hoy</th><th className="th" /></tr></thead>
+        <div className="overflow-x-auto bg-white border border-line rounded-md p-3"><table className="w-full min-w-[48rem] text-sm"><thead><tr><th className="th">Obra</th><th className="th">Análisis</th><th className="th">Unidad</th><th className="th text-right">Precio en esa obra</th><th className="th text-right">Precio hoy</th><th className="th" /></tr></thead>
           <tbody>{filas.map(f => <tr key={`${f.project_id} ${f.apu_id}`} className="align-top"><td className="td">{f.project_id ? <><Link className="underline" href={`/proyectos/${f.project_id}/analisis`}>{f.obra}</Link>{f.fecha && <div className="text-xs text-slate-600">{f.fecha.slice(0, 4)}</div>}</> : <span className="text-slate-600">Sin obra</span>}</td>
             <td className="td"><div className="line-clamp-3" title={f.descripcion}><Link className="underline font-medium" href={`/apus/${f.apu_id}`}>{f.clave}</Link> {f.descripcion}</div></td><td className="td">{f.unidad}</td>
             <td className="td text-right whitespace-nowrap font-medium">{f.project_id ? mxn(f.precio) : ""}{f.entregado && <div className="text-xs font-normal text-slate-600">entregado</div>}</td><td className="td text-right whitespace-nowrap">{Number(f.hoy) > 0 ? mxn(f.hoy) : <span className="text-amber-900">Sin precio</span>}</td>

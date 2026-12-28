@@ -1,4 +1,5 @@
 "use client";
+import { Espera } from "./Espera";
 import { useState } from "react";
 import { importarInsumos, importarMatrices } from "@/app/actions";
 import { campo, leerArchivo, numero, tipoInsumo, tipoMatriz } from "@/lib/importar";
@@ -51,7 +52,7 @@ export function Importador({ clase }: { clase: Clase }) {
     finally { setOcupado(false); }
   }
 
-  return (<section className="bg-white border border-line p-4 space-y-3">
+  return (<section className="bg-white border border-line rounded-md p-4 space-y-3">
     <h2 className="text-lg font-bold">{clase === "insumos" ? "Catálogo de insumos" : "Matrices de APU"}</h2>
     <p className="text-sm text-slate-600">{clase === "insumos"
       ? <>Columnas: <b>clave, descripcion, unidad, tipo, precio</b> y opcional <b>fsr</b>. Tipo: Material, Mano de obra, Maquinaria, Herramienta o Subcontrato.</>
@@ -68,9 +69,9 @@ export function Importador({ clase }: { clase: Clase }) {
       <fieldset className="flex flex-wrap gap-4 text-sm"><legend className="sr-only">Si la clave ya existe</legend>
         <label className="inline-flex items-center gap-1"><input type="radio" checked={modo === "saltar"} onChange={() => setModo("saltar")} />Si la clave ya existe, dejarla como está</label>
         <label className="inline-flex items-center gap-1"><input type="radio" checked={modo === "actualizar"} onChange={() => setModo("actualizar")} />Si la clave ya existe, reemplazarla con el archivo</label></fieldset>
-      <button className="btn" disabled={!buenas.length || ocupado} onClick={importar}>{ocupado ? "Importando…" : `Importar ${buenas.length} filas`}</button>
+      <button className="btn" disabled={!buenas.length || ocupado} onClick={importar}>{ocupado ? <Espera>Importando…</Espera> : `Importar ${buenas.length} filas`}</button>
     </>}
-    {resumen && <div className="border-l-4 border-hard bg-paper p-3 text-sm space-y-1" role="status">
+    {resumen && <div className="border-l-4 border-navy bg-paper p-3 text-sm space-y-1" role="status">
       <p><b>{resumen.nuevos}</b> nuevos · <b>{resumen.actualizados}</b> actualizados · <b>{resumen.omitidos}</b> sin cambios (ya existían)</p>
       {resumen.errores.length > 0 && <><p className="text-red-700">{resumen.errores.length} avisos:</p>
         <ul className="list-disc pl-5 text-red-800 max-h-40 overflow-y-auto">{resumen.errores.slice(0, 100).map((e, i) => <li key={i}>{e}</li>)}</ul></>}

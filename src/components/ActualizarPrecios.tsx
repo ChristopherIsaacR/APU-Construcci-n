@@ -1,4 +1,5 @@
 "use client";
+import { Espera } from "./Espera";
 import { useMemo, useRef, useState } from "react";
 import { aplicarPrecios, deshacerPrecios } from "@/app/actions";
 import { csvTexto, mxn, TIPOS } from "@/lib/fmt";
@@ -25,7 +26,7 @@ export function ActualizarPrecios({ insumos }: { insumos: InsumoPrecio[] }) {
 
   const p = Number(pct), pctValido = pct.trim() !== "" && p >= -90 && p <= 500 && p !== 0;
   const r = useMemo(() => {
-    const vacio = { cambios: [] as ReturnType<typeof porPorcentaje>, iguales: 0, vacios: 0, faltan: [] as { fila: number; texto: string }[], problemas: [] as string[], fallo: "" };
+    const vacio = { cambios: [] as ReturnType<typeof porPorcentaje>, mismos: [] as ReturnType<typeof porPorcentaje>, iguales: 0, vacios: 0, faltan: [] as { fila: number; texto: string }[], problemas: [] as string[], fallo: "" };
     if (modo === "pct") {
       if (!pctValido) return vacio;
       const q = normaliza(busca);
@@ -65,10 +66,10 @@ export function ActualizarPrecios({ insumos }: { insumos: InsumoPrecio[] }) {
   const selectTipo = <label className="text-sm">{modo === "pct" ? "¿Qué insumos?" : "¿Cuáles descargar?"}<select value={tipo} onChange={e => { limpiar(); setTipo(e.target.value); }} className="inp">
     <option value="">Todos</option>{Object.entries(TIPOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>;
 
-  return <section className="bg-white border border-line p-4 space-y-5">
+  return <section className="bg-white border border-line rounded-md p-4 space-y-5">
     <fieldset className="space-y-2"><legend className="font-bold mb-2">1. ¿Cómo quieres actualizarlos?</legend>
       <div className="grid sm:grid-cols-2 gap-2">{([["pct", "Subir o bajar un porcentaje", "Ej. todos los materiales suben 5 %."], ["lista", "Usar una lista de precios", "Un Excel o CSV con los precios nuevos, por ejemplo el de un proveedor."]] as const).map(([v, t, d]) =>
-        <label key={v} className={`border rounded-md p-3 flex items-start gap-2 cursor-pointer ${modo === v ? "border-ink bg-paper" : "border-line"}`}>
+        <label key={v} className={`border rounded-md p-3 flex items-start gap-2 cursor-pointer ${modo === v ? "border-navy bg-paper" : "border-line"}`}>
           <input type="radio" name="modo" checked={modo === v} onChange={() => { limpiar(); setModo(v); }} className="mt-1" /><span><b>{t}</b><span className="block text-sm text-slate-600">{d}</span></span></label>)}</div></fieldset>
 
     <div className="space-y-2"><h2 className="font-bold">2. {modo === "pct" ? "Elige los insumos y el porcentaje" : "Sube la lista"}</h2>
@@ -105,7 +106,7 @@ export function ActualizarPrecios({ insumos }: { insumos: InsumoPrecio[] }) {
       {r.problemas.length > 0 && <details className="text-sm"><summary className="cursor-pointer text-red-700">{r.problemas.length === 1 ? "1 fila con problema (no se aplica)" : `${r.problemas.length} filas con problemas (no se aplican)`}</summary><ul className="list-disc pl-5 max-h-48 overflow-y-auto">{r.problemas.slice(0, 200).map((x, i) => <li key={i}>{x}</li>)}</ul></details>}
       {r.faltan.length > 0 && <details className="text-sm"><summary className="cursor-pointer">{r.faltan.length === 1 ? "1 producto de la lista no está" : `${r.faltan.length} productos de la lista no están`} en tu catálogo</summary>
         <p className="text-slate-600">No se agregan aquí. Si los necesitas, dalos de alta en Insumos o en Importar.</p><ul className="list-disc pl-5 max-h-48 overflow-y-auto">{r.faltan.slice(0, 200).map(x => <li key={x.fila}>Fila {x.fila}: {x.texto}</li>)}</ul></details>}
-      <button type="button" className="btn" disabled={!elegidos.length || ocupado} onClick={() => dlg.current?.showModal()}>{ocupado ? "Actualizando…" : `Actualizar ${precios(elegidos.length)}`}</button>
+      <button type="button" className="btn" disabled={!elegidos.length || ocupado} onClick={() => dlg.current?.showModal()}>{ocupado ? <Espera>Actualizando…</Espera> : `Actualizar ${precios(elegidos.length)}`}</button>
     </div>}
 
     <dialog ref={dlg} className="dlg" aria-labelledby="confirmar-precios"><div className="p-5 space-y-4 max-w-md">
@@ -129,5 +130,5 @@ export function Deshacer({ id, motivo }: { id: string; motivo: string }) {
       <h2 className="font-bold text-lg">¿Regresar los precios anteriores?</h2><p className="text-sm">{motivo}</p>
       <p className="text-sm text-slate-600">Si después cambiaste algún precio a mano, ese se queda como lo dejaste.</p>
       {error && <Fallo e={error} />}
-      <div className="flex justify-end gap-2"><button type="button" className="btn2" onClick={() => dlg.current?.close()} autoFocus>Cancelar</button><button type="button" className="btn" disabled={ocupado} onClick={si}>{ocupado ? "Deshaciendo…" : "Sí, deshacer"}</button></div></div></dialog></>;
+      <div className="flex justify-end gap-2"><button type="button" className="btn2" onClick={() => dlg.current?.close()} autoFocus>Cancelar</button><button type="button" className="btn" disabled={ocupado} onClick={si}>{ocupado ? <Espera>Deshaciendo…</Espera> : "Sí, deshacer"}</button></div></div></dialog></>;
 }

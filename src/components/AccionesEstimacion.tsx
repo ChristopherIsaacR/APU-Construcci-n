@@ -1,4 +1,5 @@
 "use client";
+import { Espera } from "./Espera";
 import { useRef, useState } from "react";
 import { eliminarEstimacion, pagarEstimacion } from "@/app/proyectos/[id]/estimaciones/actions";
 import { IconCheck, IconTrash } from "./icons";
@@ -24,5 +25,5 @@ export function AccionesEstimacion({ projectId, id, numero, pagada, ultima }: { 
         : <p className="text-sm">{que === "quitar" ? "Vuelve a quedar por cobrar." : "Se borran las cantidades que capturaste. No se puede recuperar."}</p>}
       {error && <div role="alert" className="border-l-4 border-red-700 bg-red-50 p-3 text-sm"><b className="text-red-800">{error.error}</b>{error.ayuda && <p>{error.ayuda}</p>}</div>}
       <div className="flex justify-end gap-2"><button type="button" className="btn2" onClick={() => dlg.current?.close()} autoFocus>Cancelar</button>
-        <button type="button" className={que === "eliminar" ? "btn-danger" : "btn"} disabled={ocupado || (que === "pagar" && !fecha)} onClick={si}>{ocupado ? "Guardando…" : que === "eliminar" ? "Sí, eliminar" : que === "pagar" ? "Guardar" : "Sí, quitar"}</button></div></div></dialog></>;
+        <button type="button" className={que === "eliminar" ? "btn-danger" : "btn"} disabled={ocupado || (que === "pagar" && !fecha)} onClick={si}>{ocupado ? <Espera>Guardando…</Espera> : que === "eliminar" ? "Sí, eliminar" : que === "pagar" ? "Guardar" : "Sí, quitar"}</button></div></div></dialog></>;
 }

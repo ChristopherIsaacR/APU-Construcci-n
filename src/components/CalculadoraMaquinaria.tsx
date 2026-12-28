@@ -1,5 +1,6 @@
 "use client";
-import Link from "next/link";
+import { Espera } from "./Espera";
+import Link from "@/components/Navegacion";
 import { useRef, useState } from "react";
 import { guardarMaquina } from "@/app/insumos/maquinaria/actions";
 import { mxn } from "@/lib/fmt";
@@ -47,14 +48,14 @@ export function CalculadoraMaquinaria({ maquina, inicial, gente, usos, claveSuge
     <option value="">{k === "operador" ? "Sin operador" : "Sin ayudante"}</option>{gente.map(g => <option key={g.id} value={g.id}>{g.clave} · {g.descripcion} ({mxn(g.real)} al día)</option>)}</select></label>;
 
   return <div className="space-y-5">
-    <section className="bg-white border border-line p-4 space-y-3"><h2 className="font-bold">{maq ? `${maq.clave} · ${maq.descripcion}` : "Nueva máquina"}</h2>
+    <section className="bg-white border border-line rounded-md p-4 space-y-3"><h2 className="font-bold">{maq ? `${maq.clave} · ${maq.descripcion}` : "Nueva máquina"}</h2>
       {!maq && <div className="grid sm:grid-cols-4 gap-3"><label className="text-sm">Clave<input className="inp mt-1" value={clave} maxLength={40} onChange={e => { limpia(); setClave(e.target.value); }} /></label>
         <label className="text-sm sm:col-span-3">Nombre<input className="inp mt-1" value={nombre} maxLength={300} placeholder="Ej. Revolvedora de 1 saco" onChange={e => { limpia(); setNombre(e.target.value); }} /></label></div>}
       <fieldset className="flex flex-wrap gap-x-5 gap-y-2 text-sm"><legend className="sr-only">¿Es propia o rentada?</legend>
         {([["propia", "Es de la empresa"], ["rentada", "Es rentada"]] as const).map(([v, q]) => <label key={v} className="flex items-center gap-2"><input type="radio" name="modo" checked={op.modo === v} onChange={() => elige({ modo: v })} />{q}</label>)}</fieldset></section>
 
     <div className="grid lg:grid-cols-2 gap-5 items-start">
-      <section className="bg-white border border-line p-4 space-y-2"><div><h3 className="font-bold">1. {propia ? "La máquina" : "La renta"}</h3><p className="text-sm text-slate-600">Todos los precios van sin IVA.</p></div>
+      <section className="bg-white border border-line rounded-md p-4 space-y-2"><div><h3 className="font-bold">1. {propia ? "La máquina" : "La renta"}</h3><p className="text-sm text-slate-600">Todos los precios van sin IVA.</p></div>
         {propia ? <>{campo("valor", "Precio de la máquina nueva", "Completa, con llantas. Aunque la tuya ya sea usada.")}
           {campo("anios", "Años que la vas a usar")}{campo("horas_anio", "Horas que trabaja al año", "2,000 si trabaja casi todos los días.")}
           {campo("rescate", "Valor al venderla usada, en %", "De lo que costó nueva. Lo común es 20.")}
@@ -64,7 +65,7 @@ export function CalculadoraMaquinaria({ maquina, inicial, gente, usos, claveSuge
             {campo("llantas", "Precio del juego de llantas")}{campo("llantas_horas", "Horas que duran las llantas")}{campo("piezas", "Precio de piezas especiales", "Brocas, dientes, cuchillas, mangueras.")}{campo("piezas_horas", "Horas que duran las piezas")}</details></>
         : campo("renta_dia", "Renta por día", "Si la rentas por semana o mes, divide entre los días que trabaja.")}
       </section>
-      <section className="bg-white border border-line p-4 space-y-4"><div className="space-y-2"><h3 className="font-bold">2. Lo que consume</h3>
+      <section className="bg-white border border-line rounded-md p-4 space-y-4"><div className="space-y-2"><h3 className="font-bold">2. Lo que consume</h3>
           <label className="text-sm flex items-center justify-between gap-3">Combustible<select className="inp w-40" value={op.energia} onChange={e => elige({ energia: e.target.value as Energia })}>{ENERGIAS.map(([v, q]) => <option key={v} value={v}>{q}</option>)}</select></label>
           {d.energia !== "ninguna" && <>{campo("consumo", d.energia === "electrica" ? "kWh por hora" : "Litros por hora")}{campo("precio_energia", d.energia === "electrica" ? "Precio por kWh" : "Precio por litro")}
             <details className="text-sm"><summary className="cursor-pointer underline">No sé cuánto gasta</summary>{campo("hp", "Potencia del motor, en HP", "Viene en la placa o en el manual.")}{campo("factor", "Qué tan forzada trabaja, en %", "80 es lo normal; 100 es a tope.")}
@@ -76,7 +77,7 @@ export function CalculadoraMaquinaria({ maquina, inicial, gente, usos, claveSuge
           {!gente.length ? <p className="text-sm">No hay mano de obra por jornada en tu catálogo. Agrégala en Insumos para poder elegirla.</p> : <>{persona("operador", "Operador")}{persona("ayudante", "Ayudante")}</>}
           {campo("horas_turno", "Horas que trabaja la máquina al día", "Solo las que está trabajando de verdad. Con traslados y paros casi nunca son 8.")}</div></section></div>
 
-    <section className="bg-white border border-line p-4 space-y-3"><h3 className="font-bold">4. Resultado</h3>
+    <section className="bg-white border border-line rounded-md p-4 space-y-3"><h3 className="font-bold">4. Resultado</h3>
       {r.falta ? <p className="text-sm">{r.falta}</p> : <>
         <div className="overflow-x-auto"><table className="w-full text-sm"><tbody>{(["Cargos fijos", "Consumos", "Operación"] as const).map(g => { const l = r.renglones.filter(x => x.grupo === g); return l.map((x, i) => <tr key={g + x.nombre}>
             <td className="td font-medium whitespace-nowrap">{i ? "" : g}</td><td className="td">{x.nombre}</td><td className="td text-slate-600">{x.cuenta}</td><td className="td text-right">{mxn(x.importe)}</td></tr>); })}
@@ -87,7 +88,7 @@ export function CalculadoraMaquinaria({ maquina, inicial, gente, usos, claveSuge
       {listo && <div role="status" className="border-l-4 border-green-700 bg-green-50 p-3 text-sm flex gap-2"><span className="text-green-700 shrink-0"><IconCheck /></span><p>{listo}{listo.includes("ahora cuesta") && <> Si fue un error, deshazlo en <Link className="underline" href="/insumos/precios">Actualizar precios de golpe</Link>.</>}{!maquina && <> <a className="underline" href="/insumos/maquinaria?m=nueva">Agregar otra</a></>}</p></div>}
       {error && <Fallo e={error} />}
       {!r.falta && falta && <p className="text-sm flex gap-1.5 text-amber-900"><IconAlert className="w-4 h-4 shrink-0 mt-0.5" />{falta}</p>}
-      <button type="button" className="btn" disabled={ocupado || !!falta} onClick={() => cambia ? dlg.current?.showModal() : guardar()}>{ocupado ? "Guardando…" : !maq ? "Agregar al catálogo" : cambia ? `Cambiar el precio a ${mxn(r.costo)}` : "Guardar los datos"}</button></section>
+      <button type="button" className="btn" disabled={ocupado || !!falta} onClick={() => cambia ? dlg.current?.showModal() : guardar()}>{ocupado ? <Espera>Guardando…</Espera> : !maq ? "Agregar al catálogo" : cambia ? `Cambiar el precio a ${mxn(r.costo)}` : "Guardar los datos"}</button></section>
 
     {maq && <dialog ref={dlg} className="dlg" aria-labelledby="confirmar-maq"><div className="p-5 space-y-4 max-w-md">
       <h2 id="confirmar-maq" className="font-bold text-lg">¿Cambiar {maq.clave} de {mxn(maq.precio)} a {mxn(r.costo)} por hora?</h2>

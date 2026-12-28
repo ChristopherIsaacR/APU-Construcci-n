@@ -1,4 +1,5 @@
 "use client";
+import { Espera } from "./Espera";
 import { useRef, useState } from "react";
 import type { Membrete } from "@/lib/membretes";
 import { IconPrint, IconSave } from "./icons";
@@ -35,7 +36,7 @@ export function ElegirEmpresa({ href, texto, membretes, principal }: { href: str
           {/* eslint-disable-next-line @next/next/no-img-element */}
           {m && <img src={m.logo} alt={m.corto} className="h-11 w-auto max-w-full object-contain mx-auto" />}
           <div className="flex flex-wrap justify-center gap-2">
-            <button type="button" className="btn inline-flex items-center gap-1.5" disabled={creando !== null} onClick={() => guardar(m?.clave)}><IconSave />{creando === k ? "Creando PDF…" : "Guardar PDF"}</button>
+            <button type="button" className="btn inline-flex items-center gap-1.5" disabled={creando !== null} onClick={() => guardar(m?.clave)}><IconSave />{creando === k ? <Espera>Creando PDF…</Espera> : "Guardar PDF"}</button>
             <a className="btn2" href={m ? `${href}?empresa=${encodeURIComponent(m.clave)}` : href} target="_blank" onClick={() => dlg.current?.close()}><IconPrint />Imprimir</a></div></div>; })}
         {creando !== null && <p role="status" className="text-sm text-slate-600">Tarda unos segundos. No cierres la página.</p>}
         {error && <div role="alert" className="border-l-4 border-red-700 bg-red-50 p-3 text-sm text-left"><b className="text-red-800">{error.error}</b>{error.ayuda && <p>{error.ayuda}</p>}</div>}

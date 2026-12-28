@@ -1,4 +1,6 @@
 "use server";
+import { sinGanancia } from "@/lib/ganancia";
+import type { Guardado } from "@/components/Ventana";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -22,7 +24,8 @@ const fail = (e: { message: string } | null) => {
 };
 
 export async function crearOrg(f: FormData) {
-  const { sb } = await ctx();
+  const { sb, org } = await ctx();
+  if (org) redirect("/"); // ya tiene empresa (otra pestaña o doble clic): no crea una segunda
   const n = txt(120).min(2).safeParse(f.get("name"));
   if (!n.success) redirect("/?error=" + encodeURIComponent("El nombre debe tener entre 2 y 120 caracteres"));
   const { error } = await sb.rpc("create_organization", { p_name: n.data });
@@ -31,12 +34,12 @@ export async function crearOrg(f: FormData) {
 }
 export async function salir() { const { sb } = await ctx(); await sb.auth.signOut(); redirect("/login"); }
 
-export async function crearInsumo(f: FormData) {
+export async function crearInsumo(f: FormData): Promise<Guardado> {
   const { sb, org } = await w();
   const d = insumoSchema.parse(datos(f));
   const { error } = await sb.from("insumos").insert({ ...d, org_id: org });
-  if (error) redirect("/insumos?error=" + encodeURIComponent(msg(error.message)));
-  revalidatePath("/insumos");
+  if (error) return { error: msg(error.message) };
+  revalidatePath("/insumos"); return {};
 }
 const insumoSchema = z.object({ tipo: z.enum(["material", "mano_obra", "maquinaria", "herramienta", "subcontrato"]), clave: txt(40), descripcion: txt(), unidad: txt(20), precio: num(),
   fsr: z.preprocess(v => v === "" || v == null ? 1 : v, z.coerce.number().min(1).max(5)) })
@@ -118,12 +121,12 @@ export async function duplicarApu(f: FormData) {
   }
   revalidatePath("/apus"); redirect(`/apus/${nuevo!.id}`);
 }
-export async function crearApu(f: FormData) {
+export async function crearApu(f: FormData): Promise<Guardado> {
   const { sb, org } = await w();
   const d = z.object({ clave: txt(40), descripcion: txt(DESC_APU), unidad: txt(20), tipo: z.enum(["concepto", "basico", "cuadrilla"]).default("concepto") }).parse(datos(f));
   const { data, error } = await sb.from("apus").insert({ ...d, org_id: org }).select("id").single();
-  if (error) redirect("/apus?error=" + encodeURIComponent(msg(error.message)));
-  redirect(`/apus/${data!.id}`);
+  if (error) return { error: msg(error.message) };
+  revalidatePath("/apus"); return { ir: `/apus/${data.id}` };
 }
 // Edita clave, descripción, unidad y tipo. No deja cambiar el tipo si rompería su uso actual.
 export async function editarApu(f: FormData) {
@@ -154,6 +157,14 @@ export async function actualizarPct(f: FormData) {
   fail((await sb.from("apus").update(rest).eq("id", id)).error);
   revalidatePath(`/apus/${id}`);
 }
+// Pone la misma ganancia en los trabajos de la obra que la tienen en 0 %. Los que ya tienen una no se tocan.
+export async function ponerGanancia(f: FormData) {
+  const { sb, org } = await w();
+  const d = z.object({ project_id: z.string().uuid(), utilidad_pct: z.coerce.number().positive().max(100) }).parse(datos(f));
+  const ids = [...await sinGanancia(sb, d.project_id)];
+  for (let i = 0; i < ids.length; i += 100) fail((await sb.from("apus").update({ utilidad_pct: d.utilidad_pct }).eq("org_id", org).eq("utilidad_pct", 0).in("id", ids.slice(i, i + 100))).error);
+  revalidatePath("/proyectos", "layout"); revalidatePath("/apus", "layout"); revalidatePath("/");
+}
 export async function agregarLinea(f: FormData) {
   const { sb, org } = await w();
   // El buscador manda el texto "CLAVE — descripción (unidad)"; se toma la clave
@@ -173,22 +184,48 @@ export async function borrar(f: FormData) {
   const { sb } = await w();
   const d = z.object({ tabla: z.enum(["insumos", "apus", "apu_lines", "projects", "budget_items", "partidas"]), id: z.string().uuid(), volver: z.string().regex(/^\/(?!\/)/) }).parse(datos(f));
   fail((await sb.from(d.tabla).delete().eq("id", d.id)).error);
-  revalidatePath(d.volver);
+  revalidatePath(d.volver.split("?")[0]);
   redirect(d.volver); // si se borró la página actual (presupuesto), regresa a la lista en vez de un 404
 }
 
-export async function crearProyecto(f: FormData) {
+export async function crearProyecto(f: FormData): Promise<Guardado> {
   const { sb, org } = await w();
-  const nombre = txt(200).parse(f.get("nombre"));
-  const { data, error } = await sb.from("projects").insert({ nombre, org_id: org }).select("id").single();
-  fail(error); redirect(`/proyectos/${data!.id}`);
+  const d = z.object({ nombre: txt(200), cliente: z.string().trim().max(200).default("") }).parse(datos(f));
+  const { data, error } = await sb.from("projects").insert({ nombre: d.nombre, cliente: d.cliente || null, org_id: org }).select("id").single();
+  if (error) return { error: msg(error.message) };
+  revalidatePath("/"); return { ir: `/proyectos/${data.id}` };
 }
-export async function agregarConcepto(f: FormData) {
+// Agrega un trabajo a la obra. Si es nuevo, le crea su matriz con clave automática (T-001, T-002…) para ponerle precio después.
+export async function agregarTrabajo(f: FormData): Promise<Guardado> {
   const { sb, org } = await w();
-  const d = z.object({ project_id: z.string().uuid(), apu_id: z.string().uuid(), cantidad: num(1e9), partida_id: partidaId.optional() }).parse(datos(f));
-  await validarPartida(sb, d.partida_id ?? null, d.project_id);
-  fail((await sb.from("budget_items").insert({ ...d, partida_id: d.partida_id ?? null, org_id: org })).error);
-  revalidatePath(`/proyectos/${d.project_id}`);
+  const d = z.object({ project_id: z.string().uuid(), apu_id: z.string().uuid().optional(), descripcion: txt(DESC_APU).optional(), unidad: txt(20).optional(), otra: z.string().trim().max(20).optional(), cantidad: num(1e9), partida_id: partidaId.optional() }).safeParse(datos(f));
+  if (!d.success) return { error: "Falta un dato. Revisa la descripción, la unidad y la cantidad." };
+  const { project_id, cantidad, descripcion } = d.data, unidad = d.data.unidad === "otra" ? d.data.otra : d.data.unidad, partida_id = d.data.partida_id ?? null;
+  await validarPartida(sb, partida_id, project_id);
+  let apu = d.data.apu_id, nueva: string | undefined;
+  if (!apu) {
+    if (!descripcion || !unidad) return { error: "Escribe qué se va a hacer y en qué se mide." };
+    // Si ya hay uno con la misma descripción y unidad se usa ese, para no repetirlo
+    const { data: igual } = await sb.from("apus").select("id").eq("org_id", org).eq("tipo", "concepto").eq("unidad", unidad).ilike("descripcion", descripcion.replace(/[%_\\]/g, "\\$&")).limit(1).maybeSingle();
+    apu = igual?.id;
+    // Los porcentajes (indirectos, utilidad…) se copian de otro trabajo de esta obra; en el primero, 3 % de herramienta y 2 % de seguridad, como al cargar un catálogo
+    const { data: hermano } = await sb.from("budget_items").select("apus(indirecto_pct,financiamiento_pct,utilidad_pct,cargos_pct,herramienta_pct,seguridad_pct)").eq("project_id", project_id).order("orden", { ascending: false }).limit(1).maybeSingle();
+    for (let intento = 0; !apu && intento < 3; intento++) {
+      const { data: usadas } = await sb.from("apus").select("clave").eq("org_id", org).like("clave", "T-%").limit(5000);
+      const max = Math.max(0, ...(usadas ?? []).map(u => Number(u.clave.slice(2))).filter(n => Number.isInteger(n)));
+      const { data, error } = await sb.from("apus").insert({ herramienta_pct: 3, seguridad_pct: 2, ...(hermano?.apus as object | undefined), org_id: org, tipo: "concepto", clave: `T-${String(max + 1 + intento).padStart(3, "0")}`, descripcion, unidad }).select("id").single();
+      if (error && !/duplicate key/i.test(error.message)) return { error: msg(error.message) };
+      apu = nueva = data?.id; // si otra persona tomó la clave al mismo tiempo, se intenta con la siguiente
+    }
+    if (!apu) return { error: "No se pudo agregar. Vuelve a intentarlo." };
+  }
+  const { error } = await sb.from("budget_items").insert({ project_id, apu_id: apu, cantidad, partida_id, org_id: org });
+  if (error) {
+    if (nueva) await sb.from("apus").delete().eq("id", nueva); // no deja una matriz suelta
+    return { error: error.message.includes("presupuesto_entregado") ? "Esta obra ya está entregada. Para agregar trabajos, primero reábrela en el paso Entregar." : msg(error.message) };
+  }
+  revalidatePath("/proyectos", "layout"); revalidatePath("/apus");
+  return d.data.apu_id ? {} : { ir: `/apus/${apu}?obra=${project_id}` };
 }
 // Datos del encabezado del presupuesto
 const opcional = (max: number) => z.preprocess(v => (typeof v === "string" && v.trim() === "" ? null : v), z.string().trim().max(max).nullable());

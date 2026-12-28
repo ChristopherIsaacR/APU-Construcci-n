@@ -1,4 +1,5 @@
 "use client";
+import { Espera } from "./Espera";
 import { useMemo, useRef, useState } from "react";
 import { aplicarFsr, deshacerFsr } from "@/app/actions";
 import { mxn } from "@/lib/fmt";
@@ -49,7 +50,7 @@ export function CalculadoraFsr({ trabajadores, inicial, bloqueado }: { trabajado
     <div role="note" className="border-l-4 border-amber-500 bg-amber-50 p-3 text-sm flex items-start gap-2"><span className="text-amber-700 shrink-0 mt-0.5"><IconAlert /></span>
       <p><b className="text-amber-900">El precio de cada trabajador debe ser su salario diario, sin prestaciones.</b> Si ya es el costo completo, no le apliques el FSR: lo cobrarías dos veces.</p></div>
 
-    <section className="bg-white border border-line p-4 space-y-4"><h2 className="font-bold">1. Datos de tu empresa</h2>
+    <section className="bg-white border border-line rounded-md p-4 space-y-4"><h2 className="font-bold">1. Datos de tu empresa</h2>
       <div className="grid sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <label className="text-sm">Año de la obra<select className="inp" value={anio} onChange={e => cambia(Number(e.target.value), zona)}>{[...new Set([...ANIOS, inicial.anio])].map(a => <option key={a}>{a}</option>)}</select></label>
         <label className="text-sm">Zona<select className="inp" value={zona} onChange={e => cambia(anio, e.target.value as Zona)}><option value="general">Resto del país</option><option value="frontera">Frontera norte</option></select></label>
@@ -61,7 +62,7 @@ export function CalculadoraFsr({ trabajadores, inicial, bloqueado }: { trabajado
     {listo && <p role="status" className="border-l-4 border-green-700 bg-green-50 p-3 text-sm flex gap-2"><span className="text-green-700 shrink-0"><IconCheck /></span>{listo} Si fue un error, puedes deshacerlo abajo.</p>}
     {error && <Fallo e={error} />}
 
-    {!malo && <section className="bg-white border border-line p-4 space-y-3"><h2 className="font-bold">2. Revisa cómo quedaría</h2>
+    {!malo && <section className="bg-white border border-line rounded-md p-4 space-y-3"><h2 className="font-bold">2. Revisa cómo quedaría</h2>
       <p className="text-sm">{cambian.length ? <>Va a cambiar el FSR de <b>{elegidos.length}</b> de {cuantos(cambian.length)}. Desmarca los que no quieras.</> : validos.length ? "Todos ya tienen este FSR." : "No hay trabajadores a los que se les pueda calcular."}</p>
       {cambian.length > 0 && <div className="overflow-auto max-h-[28rem] border border-line"><table className="w-full min-w-[46rem] text-sm">
         <thead className="sticky top-0 bg-white"><tr><th className="th pl-2"><span className="sr-only">Aplicar</span></th><th className="th">Clave</th><th className="th">Trabajador</th><th className="th text-right">Salario</th><th className="th text-right">FSR actual</th><th className="th text-right">FSR nuevo</th><th className="th text-right">Costo real por día</th></tr></thead>
@@ -71,10 +72,10 @@ export function CalculadoraFsr({ trabajadores, inicial, bloqueado }: { trabajado
           <td className="td text-right">{mxn(f.precio)}</td><td className="td text-right">{f.fsr.toFixed(4)}</td><td className="td text-right font-medium">{f.r.fsr.toFixed(4)}</td><td className="td text-right">{mxn(f.r.real)}</td></tr>)}</tbody></table></div>}
       {omitidos.length > 0 && <details className="text-sm" open={!validos.length}><summary className="cursor-pointer">{omitidos.length === 1 ? "A 1 no se le puede calcular" : `A ${omitidos.length} no se les puede calcular`}</summary>
         <ul className="list-disc pl-5 max-h-48 overflow-y-auto">{omitidos.map(f => <li key={f.id}><b>{f.clave}</b> {f.descripcion}: {f.omitir}</li>)}</ul></details>}
-      {cambian.length > 0 && <button type="button" className="btn" disabled={!elegidos.length || ocupado || bloqueado} onClick={() => dlg.current?.showModal()}>{ocupado ? "Aplicando…" : `Aplicar FSR a ${cuantos(elegidos.length)}`}</button>}
+      {cambian.length > 0 && <button type="button" className="btn" disabled={!elegidos.length || ocupado || bloqueado} onClick={() => dlg.current?.showModal()}>{ocupado ? <Espera>Aplicando…</Espera> : `Aplicar FSR a ${cuantos(elegidos.length)}`}</button>}
     </section>}
 
-    {!malo && detalle && <section className="bg-white border border-line p-4 space-y-3"><h2 className="font-bold">El cálculo, paso a paso</h2>
+    {!malo && detalle && <section className="bg-white border border-line rounded-md p-4 space-y-3"><h2 className="font-bold">El cálculo, paso a paso</h2>
       <label className="block text-sm max-w-md">Trabajador<select className="inp" value={detalle.id} onChange={e => setVer(e.target.value)}>{validos.map(f => <option key={f.id} value={f.id}>{f.clave} — {f.descripcion}</option>)}</select></label>
       <div className="grid sm:grid-cols-2 gap-x-8 gap-y-4 text-sm">
         <div className="space-y-4"><table className="w-full"><caption className="text-left font-medium pb-1">Días que pagas al año</caption><tbody>
@@ -110,5 +111,5 @@ export function DeshacerFsr({ id }: { id: string }) {
       <h2 className="font-bold text-lg">¿Regresar los FSR anteriores?</h2>
       <p className="text-sm text-slate-600">Si después cambiaste alguno a mano, ese se queda como lo dejaste.</p>
       {error && <Fallo e={error} />}
-      <div className="flex justify-end gap-2"><button type="button" className="btn2" onClick={() => dlg.current?.close()} autoFocus>Cancelar</button><button type="button" className="btn" disabled={ocupado} onClick={si}>{ocupado ? "Deshaciendo…" : "Sí, deshacer"}</button></div></div></dialog></>;
+      <div className="flex justify-end gap-2"><button type="button" className="btn2" onClick={() => dlg.current?.close()} autoFocus>Cancelar</button><button type="button" className="btn" disabled={ocupado} onClick={si}>{ocupado ? <Espera>Deshaciendo…</Espera> : "Sí, deshacer"}</button></div></div></dialog></>;
 }

@@ -10,7 +10,7 @@ import { calcularEstimaciones, revisarEstimacion, type Condiciones } from "@/lib
 type Falla = { ok: false; error: string; ayuda?: string };
 const FALLAS: Record<string, Falla> = {
   sin_permiso: { ok: false, error: "No tienes permiso para cambiar estimaciones.", ayuda: "Pide a un administrador de tu empresa que te dé permiso de edición." },
-  sin_entregar: { ok: false, error: "El presupuesto no está marcado como entregado.", ayuda: "Ábrelo y presiona Marcar como entregado: así se cobra siempre con los mismos precios." },
+  sin_entregar: { ok: false, error: "El presupuesto no está marcado como entregado.", ayuda: "En el paso Entregar presiona Marcar como entregado: así se cobra siempre con los mismos precios." },
   estimacion_cambio: { ok: false, error: "No se hizo el cambio: alguien modificó las estimaciones de esta obra.", ayuda: "Recarga la página para verlas al día. Solo se puede cambiar la última, y si no está pagada." },
   fechas_encimadas: { ok: false, error: "El periodo se encima con una estimación anterior.", ayuda: "Debe empezar después de que terminó la anterior." },
 };

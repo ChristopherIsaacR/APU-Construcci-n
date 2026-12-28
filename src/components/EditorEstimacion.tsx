@@ -1,4 +1,5 @@
 "use client";
+import { Espera } from "./Espera";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { guardarEstimacion } from "@/app/proyectos/[id]/estimaciones/actions";
@@ -59,13 +60,13 @@ export function EditorEstimacion(p: { projectId: string; numero: number; grupos:
 
   return <div className="space-y-5">
     {!edita && p.motivo && <p className="border-l-4 border-slate-400 bg-white p-3 text-sm">{p.motivo}</p>}
-    <section className="bg-white border border-line p-4 space-y-3"><h2 className="font-bold">1. Periodo</h2>
+    <section className="bg-white border border-line rounded-md p-4 space-y-3"><h2 className="font-bold">1. Periodo</h2>
       <div className="grid sm:grid-cols-3 gap-3"><label className="text-sm">Desde<input type="date" className="inp mt-1" value={de} disabled={!edita} onChange={e => { toca(); setDe(e.target.value); }} /></label>
         <label className="text-sm">Hasta<input type="date" className="inp mt-1" value={a} disabled={!edita} onChange={e => { toca(); setA(e.target.value); }} /></label>
         {previas.length ? <p className="text-sm">Anticipo<span className="block mt-1 py-1.5 font-medium">{condiciones.anticipo_pct} % <span className="font-normal text-slate-600">(se puso en la estimación 1)</span></span></p>
           : <label className="text-sm">Anticipo que te dieron, en %<input type="number" min={0} max={100} step="any" placeholder="0" className={`inp mt-1 ${malo(anticipo, 100) ? "border-red-700" : ""}`} value={anticipo} disabled={!edita} onChange={e => { toca(); setAnticipo(e.target.value); }} />{edita && <span className="text-xs text-slate-600">Déjalo vacío si no hubo. Se descuenta poco a poco en cada estimación.</span>}</label>}</div></section>
 
-    <section className="bg-white border border-line p-4 space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-bold">2. ¿Cuánto se hizo?</h2><p className="text-sm text-slate-600">Solo lo de este periodo, no lo acumulado.{edita && <> Escribe la cantidad, o entra a <b>Medidas</b> para que se calcule con largo, ancho y alto.</>}</p></div>
+    <section className="bg-white border border-line rounded-md p-4 space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-bold">2. ¿Cuánto se hizo?</h2><p className="text-sm text-slate-600">Solo lo de este periodo, no lo acumulado.{edita && <> Escribe la cantidad, o entra a <b>Medidas</b> para que se calcule con largo, ancho y alto.</>}</p></div>
         {conceptos.length > 20 && <input className="inp max-w-xs" placeholder="Buscar concepto" aria-label="Buscar concepto" value={busca} onChange={e => setBusca(e.target.value)} />}</div>
       <div className="overflow-auto max-h-[36rem]"><table className="w-full min-w-[52rem] text-sm"><thead className="sticky top-0 bg-white z-10"><tr><th className="th">Concepto</th><th className="th text-right">Contratado</th><th className="th text-right">Ya estimado</th><th className="th text-right">Este periodo</th><th className="th text-right">Falta</th><th className="th text-right">Importe</th></tr></thead>
         {grupos.filter(g => g.conceptos.some(ve)).map(g => <tbody key={g.id ?? "sin"}><tr className="bg-paper"><td className="td pl-2 font-medium" colSpan={5}>{g.nombre}</td><td className="td text-right font-medium">{mxn(g.conceptos.reduce((s, c) => s + filas.get(c.id)!.importeActual, 0))}</td></tr>
@@ -79,7 +80,7 @@ export function EditorEstimacion(p: { projectId: string; numero: number; grupos:
       {r.excedidos.length > 0 && <p className="border-l-4 border-amber-500 bg-amber-50 p-2 text-sm"><b>{r.excedidos.length === 1 ? "Un concepto pasa" : `${r.excedidos.length} conceptos pasan`} de lo contratado.</b> Revisa que no sea un error. Si de verdad se hizo de más, el cliente debe autorizarlo antes de que lo cobres.</p>}</section>
 
     <div className="grid lg:grid-cols-2 gap-5 items-start">
-      <section className="bg-white border border-line p-4 space-y-3"><div><h2 className="font-bold">3. Descuentos</h2><p className="text-sm text-slate-600">Los que diga tu contrato. El porcentaje se calcula sobre lo ejecutado, sin IVA.</p></div>
+      <section className="bg-white border border-line rounded-md p-4 space-y-3"><div><h2 className="font-bold">3. Descuentos</h2><p className="text-sm text-slate-600">Los que diga tu contrato. El porcentaje se calcula sobre lo ejecutado, sin IVA.</p></div>
         {!desc.length && <p className="text-sm">Sin descuentos.</p>}
         {desc.map((x, i) => <div key={i} className="flex items-center gap-2"><input className="inp text-sm" value={x.nombre} maxLength={80} placeholder="Ej. Multa por atraso" aria-label="Nombre del descuento" disabled={!edita} onChange={e => ponDesc(i, { nombre: e.target.value })} />
           <input type="number" min={0} step="any" placeholder="0" className={`inp w-28 text-right text-sm ${malo(x.valor, x.tipo === "pct" ? 100 : 1e10) ? "border-red-700" : ""}`} value={x.valor} aria-label={`Valor de ${x.nombre || "descuento"}`} disabled={!edita} onChange={e => ponDesc(i, { valor: e.target.value })} />
@@ -87,14 +88,14 @@ export function EditorEstimacion(p: { projectId: string; numero: number; grupos:
           {edita && <button type="button" className="icon-btn" title="Quitar" aria-label={`Quitar ${x.nombre || "descuento"}`} onClick={() => { toca(); setDesc(desc.filter((_, j) => j !== i)); }}><IconX /></button>}</div>)}
         {edita && <div className="flex flex-wrap gap-2">{SUGERIDOS.filter(([, x]) => !x.nombre || !desc.some(y => y.nombre === x.nombre)).map(([t, x]) => <button key={t} type="button" className="btn2 text-sm" onClick={() => { toca(); setDesc([...desc, x]); }}><IconPlus />{t}</button>)}</div>}</section>
 
-      <section className="bg-white border border-line p-4 space-y-3"><h2 className="font-bold">4. A cobrar</h2>
+      <section className="bg-white border border-line rounded-md p-4 space-y-3"><h2 className="font-bold">4. A cobrar</h2>
         <table className="w-full text-sm"><tbody>{linea("Ejecutado en el periodo", r.importe)}{r.anticipo > 0 && linea(`Descuento del anticipo (${condiciones.anticipo_pct} %)`, -r.amortizacion)}{r.anticipo > 0 && linea("Subtotal", r.subtotal)}{linea(`IVA ${iva} %`, r.iva)}{linea("Total de la factura", r.total, "font-medium")}
           {r.retenciones.map((x, i) => linea(`${x.nombre || `Descuento ${i + 1}`}${x.tipo === "pct" ? ` (${x.valor} %)` : ""}`, -x.importe))}<tr className="font-bold text-base"><td className="td">Lo que te deben pagar</td><td className="td text-right">{mxn(r.neto)}</td></tr></tbody></table>
         <p className="text-sm text-slate-600">Con esta llevas {mxn(r.acumulado.importe)} ejecutado, el {r.avance.toFixed(1)} % del contrato.{r.anticipo > 0 && ` Faltan ${mxn(r.porAmortizar)} de anticipo por descontar.`}</p>
         {error && <div role="alert" className="border-l-4 border-red-700 bg-red-50 p-3 text-sm"><b className="text-red-800">{error.error}</b>{error.ayuda && <p>{error.ayuda}</p>}</div>}
         {listo && <p role="status" className="border-l-4 border-green-700 bg-green-50 p-3 text-sm flex gap-2"><span className="text-green-700 shrink-0"><IconCheck /></span>Estimación guardada. Ya puedes descargarla en PDF.</p>}
         {edita && (sucio || !version) && falta && <p className="text-sm text-amber-900">{falta}</p>}
-        <div className="flex flex-wrap gap-2">{edita && <button type="button" className="btn" disabled={ocupado || !sucio || !!falta} onClick={guardar}>{ocupado ? "Guardando…" : "Guardar estimación"}</button>}
+        <div className="flex flex-wrap gap-2">{edita && <button type="button" className="btn" disabled={ocupado || !sucio || !!falta} onClick={guardar}>{ocupado ? <Espera>Guardando…</Espera> : "Guardar estimación"}</button>}
           {version > 0 && !sucio && <ElegirEmpresa href={`/proyectos/${projectId}/estimaciones/${numero}/imprimir`} texto="Descargar PDF" membretes={p.membretes} />}
           {version > 0 && !sucio && medidas.length > 0 && <ElegirEmpresa href={`/proyectos/${projectId}/estimaciones/${numero}/generadores/imprimir`} texto="Números generadores" membretes={p.membretes} />}</div>
         {version > 0 && !sucio && medidas.length > 0 && sinMedidas > 0 && <p className="text-sm text-slate-600">{sinMedidas === 1 ? "Un concepto no tiene medidas, así que no sale" : `${sinMedidas} conceptos no tienen medidas, así que no salen`} en los números generadores.</p>}</section></div>

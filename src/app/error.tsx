@@ -1,6 +1,6 @@
 "use client";
 import { useEffect } from "react";
-import Link from "next/link";
+import Link from "@/components/Navegacion";
 import { IconAlert } from "@/components/icons";
 
 // Pantalla para cualquier error no previsto en una página: explica qué pasó y qué hacer, en lugar de la pantalla técnica

@@ -1,7 +1,8 @@
 "use client";
+import { Espera } from "./Espera";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
+import Link from "@/components/Navegacion";
 import { aceptarPropuesta, agregarFaltante, proponerApu, type RenglonIA, type ResultadoIA, type UsoIA } from "@/app/actions";
 import { mxn, TIPOS, TIPOS_APU } from "@/lib/fmt";
 import { IconAlert, IconCheck, IconPlus, IconX } from "./icons";
@@ -15,8 +16,8 @@ function UsoDiario({ uso, compacto }: { uso: NonNullable<UsoIA>; compacto?: bool
     : poco ? `El uso diario está por agotarse: ${quedan === 1 ? "queda 1 análisis" : `quedan ${quedan} análisis`} por hoy.` : "";
   return (<section aria-label="Uso diario de la IA" className={`text-sm p-2 border-l-4 ${agotado ? "border-red-700 bg-red-50" : poco ? "border-amber-500 bg-amber-50" : "border-line bg-paper"}`}>
     {!compacto && <div className="flex items-center justify-between gap-2"><b>Uso gratuito de hoy</b><span>{Math.min(uso.usadas, uso.limite)} de {uso.limite} análisis</span></div>}
-    {!compacto && <div className="h-2 bg-white border border-line mt-1" role="progressbar" aria-valuemin={0} aria-valuemax={uso.limite} aria-valuenow={Math.min(uso.usadas, uso.limite)}>
-      <div className={`h-full ${agotado ? "bg-red-700" : poco ? "bg-amber-500" : "bg-hard"}`} style={{ width: `${agotado ? 100 : pct}%` }} /></div>}
+    {!compacto && <div className="h-2 bg-white border border-line rounded-md mt-1" role="progressbar" aria-valuemin={0} aria-valuemax={uso.limite} aria-valuenow={Math.min(uso.usadas, uso.limite)}>
+      <div className={`h-full ${agotado ? "bg-red-700" : poco ? "bg-amber-500" : "bg-navy"}`} style={{ width: `${agotado ? 100 : pct}%` }} /></div>}
     {aviso && <p className={`flex items-start gap-1.5 ${compacto ? "" : "mt-1"} ${agotado ? "text-red-800" : "text-amber-900"}`}><IconAlert />{aviso}</p>}
   </section>);
 }
@@ -53,7 +54,7 @@ function FaltanteFila({ f, apuUnidad, onAgregado }: { f: Faltante; apuUnidad: st
     {d.tipo === "mano_obra" && <p className="sm:col-span-6 text-xs text-slate-600">Se guarda con FSR 1; ajústalo después en Insumos si aplica.</p>}
     {error && <div role="alert" className="sm:col-span-6 text-red-800"><b>{error.titulo}</b> {error.ayuda}</div>}
     <div className="sm:col-span-6 flex gap-2">
-      <button type="submit" className="btn inline-flex items-center gap-1.5" disabled={guardando}><IconCheck />{guardando ? "Agregando…" : "Agregar al catálogo"}</button>
+      <button type="submit" className="btn inline-flex items-center gap-1.5" disabled={guardando}><IconCheck />{guardando ? <Espera>Agregando…</Espera> : "Agregar al catálogo"}</button>
       <button type="button" className="btn2" onClick={() => { setAbierto(false); setError(null); }} disabled={guardando}>Cancelar</button>
     </div>
   </form></li>);
@@ -108,9 +109,9 @@ export function GenerarConIA({ apuId, apuUnidad, actuales, uso: usoInicial }: { 
   const cerrar = () => { setAbierto(false); setFilas(null); setError(null); };
 
   if (!abierto) return (<div className="space-y-2">
-    <button type="button" className="btn2" onClick={() => setAbierto(true)} title="La IA propone los renglones usando tu catálogo; tú revisas antes de guardar">✦ Generar análisis con IA</button>
+    <button type="button" className={actuales.length ? "btn2" : "btn"} onClick={() => setAbierto(true)} title="La IA propone los renglones usando tu catálogo; tú revisas antes de guardar">✦ {actuales.length ? "Pedir más ideas a la IA" : "Que la IA me diga qué lleva"}</button>
     {uso && <UsoDiario uso={uso} compacto />}</div>);
-  return (<section className="bg-white border-2 border-hard p-4 space-y-4" aria-label="Generar análisis con IA">
+  return (<section className="bg-white border-2 border-navy rounded-md p-4 space-y-4" aria-label="Generar análisis con IA">
     {/* Encabezado: título, uso de hoy y cerrar */}
     <div className="flex items-center justify-between gap-3 flex-wrap">
       <h2 className="font-bold text-lg">✦ Análisis con IA</h2>
@@ -123,7 +124,8 @@ export function GenerarConIA({ apuId, apuUnidad, actuales, uso: usoInicial }: { 
       <div><p className="font-bold text-red-800">{error.titulo}</p>{error.ayuda && <p className="text-slate-700">{error.ayuda}</p>}</div></div>}
 
     {estado === "pensando" ? <div className="bg-paper p-4 text-center" role="status" aria-live="polite">
-        <p className="font-bold">Analizando el concepto…</p><p className="text-sm text-slate-600">Puede tardar hasta un minuto. No cierres esta ventana.</p></div>
+        <p className="font-bold"><Espera>Pensando qué lleva este trabajo…</Espera></p><p className="text-sm text-slate-600">Puede tardar hasta un minuto. No cierres esta ventana.</p>
+        <div aria-hidden="true" className="mt-4 space-y-2">{[92, 78, 86, 64].map(w => <div key={w} className="hueso h-5" style={{ width: `${w}%` }} />)}</div></div>
 
     : !filas ? <>
       {/* Antes de generar: solo indicaciones y un botón */}
@@ -175,18 +177,18 @@ export function GenerarConIA({ apuId, apuUnidad, actuales, uso: usoInicial }: { 
           <div className="flex gap-2">
             <button type="button" className="btn2" onClick={cerrar} disabled={ocupado}>Descartar</button>
             <button type="button" className="btn inline-flex items-center gap-1.5" onClick={aceptar} disabled={ocupado || !usados.length}>
-              <IconCheck />{estado === "guardando" ? "Agregando…" : "Agregar a la matriz"}</button>
+              <IconCheck />{estado === "guardando" ? <Espera>Agregando…</Espera> : "Agregar a la matriz"}</button>
           </div>
         </div>
       </div>
 
       {/* Sugerencias: recomendaciones de la IA para mejorar el análisis y generar otra propuesta */}
-      <section aria-label="Sugerencias" className="border-2 border-hard bg-amber-50 p-4 space-y-3">
+      <section aria-label="Sugerencias" className="border border-line rounded-md bg-white p-4 space-y-3">
         <div><h3 className="text-xl font-bold uppercase tracking-wide">💡 Sugerencias</h3>
           <p className="text-sm text-slate-700">Son <b>recomendaciones de la IA</b> para mejorar este análisis; como todo lo que propone, pueden no aplicar o estar equivocadas. Si alguna aplica a tu obra, elígela y genera una nueva propuesta con ese cambio.
             Si ninguna aplica, ignóralas: la propuesta de arriba ya está lista para agregar.</p></div>
         {sugerencias.length > 0 ? <div className="flex flex-wrap gap-2">{sugerencias.map(t => <button key={t} type="button" onClick={() => alternar(t)} aria-pressed={elegida(t)}
-            className={`px-3 py-1.5 border-2 rounded-full text-sm ${elegida(t) ? "bg-ink text-white border-ink" : "bg-white border-line hover:border-ink"}`}>{elegida(t) ? "✓ " : "+ "}{t}</button>)}</div>
+            className={`px-3 py-1.5 border-2 rounded-full text-sm ${elegida(t) ? "bg-navy text-white border-navy" : "bg-white border-line hover:border-hard hover:text-hard-oscuro"}`}>{elegida(t) ? "✓ " : "+ "}{t}</button>)}</div>
           : <p className="text-sm text-slate-600">La IA no tiene recomendaciones para este concepto.</p>}
         <details className="text-sm" open={indicaciones.trim() !== "" && !sugerencias.some(elegida) || undefined}>
           <summary className="cursor-pointer">Escribir otro cambio</summary>
@@ -218,7 +220,7 @@ function Advertencia({ corta }: { corta?: boolean }) {
 // Título de cada paso con su número
 function Paso({ n, titulo, texto }: { n: number; titulo: string; texto?: string }) {
   return (<div><h3 className="font-bold flex items-center gap-2">
-    <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-ink text-white text-xs">{n}</span>{titulo}</h3>
+    <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-navy text-white text-xs">{n}</span>{titulo}</h3>
     {texto && <p className="text-sm text-slate-600 ml-8">{texto}</p>}</div>);
 }
 // Uso de hoy en el encabezado: corto, con mini barra
@@ -227,6 +229,6 @@ function UsoChip({ uso }: { uso: NonNullable<UsoIA> }) {
   return (<div className="text-xs text-slate-600 flex items-center gap-2" title="Análisis gratuitos usados hoy">
     <span>Hoy: <b className="text-ink">{Math.min(uso.usadas, uso.limite)} de {uso.limite}</b></span>
     <span className="w-16 h-1.5 bg-paper border border-line" role="progressbar" aria-label="Uso de hoy" aria-valuemin={0} aria-valuemax={uso.limite} aria-valuenow={Math.min(uso.usadas, uso.limite)}>
-      <span className={`block h-full ${agotado ? "bg-red-700" : poco ? "bg-amber-500" : "bg-hard"}`} style={{ width: `${agotado ? 100 : pct}%` }} /></span></div>);
+      <span className={`block h-full ${agotado ? "bg-red-700" : poco ? "bg-amber-500" : "bg-navy"}`} style={{ width: `${agotado ? 100 : pct}%` }} /></span></div>);
 }
 

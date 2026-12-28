@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Navegacion";
 import { notFound } from "next/navigation";
 import { ctx } from "@/lib/org";
 import { cargarMembretes } from "@/lib/membretes";
@@ -15,7 +15,7 @@ export default async function Suministros({ params }: { params: Promise<{ id: st
   const base = `/proyectos/${id}`, aviso = "border-l-4 border-amber-500 bg-amber-50 p-3 text-sm";
   return <div className="space-y-5">
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><h1 className="text-2xl font-bold">Materiales, mano de obra y maquinaria por periodo</h1><p className="font-medium">{x.proyecto.nombre}</p>
+      <div><h1 className="text-2xl font-bold">Materiales, mano de obra y maquinaria por periodo</h1>
         <p className="text-sm text-slate-600 max-w-2xl">Cuánto se necesita de cada cosa y cuándo, según el programa de obra. Los importes son a costo directo: sin indirectos, utilidad ni IVA.</p></div>
       <div className="flex flex-wrap gap-2">{!x.sin && <ElegirEmpresa href={`${base}/programa/suministros/imprimir`} texto="Descargar PDF" membretes={membretes} principal />}<Link href={`${base}/programa`} className="btn2">Volver al programa</Link></div></div>
     {x.sin === "programa" ? <div className={aviso}><b>Primero haz el programa de obra.</b><p>De ahí salen las fechas para saber cuándo se necesita cada cosa. <Link className="underline" href={`${base}/programa`}>Abrir el programa</Link></p></div>
