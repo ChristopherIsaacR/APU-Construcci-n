@@ -3,7 +3,7 @@ import { campo, normaliza, numero } from "./importar";
 
 export type InsumoPrecio = { id: string; clave: string; descripcion: string; unidad: string; tipo: string; precio: number };
 // aviso: algo se ve raro, así que el renglón sale desmarcado hasta que el usuario lo confirme
-export type Cambio = InsumoPrecio & { nuevo: number; pct: number | null; enLista?: string; aviso?: string };
+export type Cambio = InsumoPrecio & { nuevo: number; pct: number | null; enLista?: string; aviso?: string; capturado?: number }; // capturado: como venía en la lista
 
 const limpio = (v: number) => Number(v.toPrecision(12)); // quita ruido binario (1.0049999999)
 // Centavos; 4 decimales si vale menos de un peso (clavo, alambre por gramo…)
@@ -28,7 +28,7 @@ export function porLista(insumos: InsumoPrecio[], filas: Record<string, string>[
   const porDesc = new Map<string, InsumoPrecio | null>(); // null = descripción repetida en el catálogo
   for (const i of insumos) porDesc.set(k(i.descripcion), porDesc.has(k(i.descripcion)) ? null : i);
 
-  const cambios: Cambio[] = [], problemas: string[] = [], faltan: { fila: number; texto: string }[] = [], vistos = new Set<string>();
+  const cambios: Cambio[] = [], mismos: Cambio[] = [], problemas: string[] = [], faltan: { fila: number; texto: string }[] = [], vistos = new Set<string>();
   let iguales = 0, vacios = 0;
   filas.forEach((f, n) => {
     const fila = n + 2, clave = sinComilla(campo(f, ...CLAVE)).trim(), desc = sinComilla(campo(f, ...DESC)), quien = clave || desc;
@@ -45,8 +45,8 @@ export function porLista(insumos: InsumoPrecio[], filas: Record<string, string>[
     }
     if (vistos.has(i.id)) { problemas.push(`Fila ${fila} (${quien}): el insumo ${i.clave} ya salió antes en la lista; se usa el primer precio.`); return; }
     vistos.add(i.id);
-    const c = cambio(i, quitarIva ? redondear(p / 1.16) : Math.round(limpio(p * 1e4)) / 1e4);
-    if (c.nuevo === i.precio) { iguales++; return; }
+    const c: Cambio = { ...cambio(i, quitarIva ? redondear(p / 1.16) : Math.round(limpio(p * 1e4)) / 1e4), capturado: p };
+    if (c.nuevo === i.precio) { iguales++; mismos.push(c); return; }
     if (desc && k(desc) !== k(i.descripcion)) c.enLista = desc;
     const uni = campo(f, "unidad", "ud", "um"), a = palabras(desc), b = palabras(i.descripcion);
     const avisos = [
@@ -59,5 +59,5 @@ export function porLista(insumos: InsumoPrecio[], filas: Record<string, string>[
     cambios.push(c);
   });
   cambios.sort((x, y) => Number(!!y.aviso) - Number(!!x.aviso)); // primero lo que hay que revisar
-  return { cambios, iguales, vacios, faltan, problemas };
+  return { cambios, mismos, iguales, vacios, faltan, problemas };
 }
