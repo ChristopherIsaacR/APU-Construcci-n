@@ -1,0 +1,229 @@
+diff --git a/src/app/layout.tsx b/src/app/layout.tsx
+index 5c1c5f2..d4d2e27 100644
+--- a/src/app/layout.tsx
++++ b/src/app/layout.tsx
+@@ -13,7 +13,7 @@ export default async function Root({ children }: { children: React.ReactNode })
+       <Link href="/" className="shrink-0" aria-label="Inicio">
+         {/* eslint-disable-next-line @next/next/no-img-element */}
+         <img src="/logo-rocal-header.png" alt="Rocal Consultoría y Construcciones" width={150} height={44} className="h-11 w-auto" /></Link>
+-      {user && <><Link href="/insumos">Insumos</Link><Link href="/agente">Consultas</Link><Link href="/precios">Listas de precios</Link><Link href="/apus">Matrices de APU</Link><Link href="/proyectos">Presupuestos</Link><Link href="/importar">Importar</Link>
++      {user && <><Link href="/insumos">Insumos</Link><Link href="/agente">Consultas</Link><Link href="/proveedores">Proveedores</Link><Link href="/precios">Listas de precios</Link><Link href="/apus">Matrices de APU</Link><Link href="/proyectos">Presupuestos</Link><Link href="/importar">Importar</Link>
+         <form action={salir} className="ml-auto"><button className="underline">Salir</button></form></>}
+     </nav></header>
+     <main className="max-w-5xl mx-auto p-4">{children}</main></body></html>);
+diff --git a/src/app/proveedores/Carga.tsx b/src/app/proveedores/Carga.tsx
+new file mode 100644
+index 0000000..2c823f6
+--- /dev/null
++++ b/src/app/proveedores/Carga.tsx
+@@ -0,0 +1,24 @@
++"use client";
++import { useState } from "react";
++import { campo, leerArchivo, numero } from "@/lib/importar";
++import { fechaISO } from "@/lib/proveedores";
++import { importarProveedor } from "./actions";
++
++export default function Carga() {
++  const [msg, setMsg] = useState(""), [ocupado, setOcupado] = useState(false);
++  async function enviar(f: FormData) {
++    setOcupado(true);
++    try {
++      const filas = (await leerArchivo(f.get("archivo") as File)).map(r => ({
++        codigo: campo(r, "codigo", "clave", "sku"), descripcion: campo(r, "descripcion", "producto", "concepto"), unidad: campo(r, "unidad", "um"),
++        precio: Number(numero(campo(r, "precio", "precio unitario", "pu"))), cotizado_el: fechaISO(campo(r, "fecha")), referencia: campo(r, "referencia", "folio", "cotizacion") }));
++      setMsg(await importarProveedor(String(f.get("proveedor")), filas));
++    } catch (e) { setMsg(e instanceof Error ? e.message : "No se pudo leer el archivo."); }
++    setOcupado(false);
++  }
++  return <form action={enviar} className="flex flex-wrap gap-2 items-center">
++    <input name="proveedor" required placeholder="Proveedor" aria-label="Proveedor" className="border rounded px-2 py-1 bg-transparent" />
++    <input name="archivo" type="file" accept=".xlsx,.csv" required aria-label="Lista de precios" />
++    <button disabled={ocupado} className="border rounded px-3 py-1">{ocupado ? "Cargando…" : "Cargar lista"}</button>
++    <p role="status" className="w-full">{msg}</p></form>;
++}
+diff --git a/src/app/proveedores/actions.ts b/src/app/proveedores/actions.ts
+new file mode 100644
+index 0000000..8da2f6b
+--- /dev/null
++++ b/src/app/proveedores/actions.ts
+@@ -0,0 +1,66 @@
++"use server";
++import { z } from "zod";
++import { redirect } from "next/navigation";
++import { revalidatePath } from "next/cache";
++import { ctx } from "@/lib/org";
++import { todas } from "@/lib/explosion";
++import { atipico } from "@/lib/listas";
++import { elegir } from "@/lib/proveedores";
++import { normaliza } from "@/lib/texto";
++
++async function w() { const c = await ctx(); if (!c.org || !c.canWrite) throw new Error("Sin permiso para editar"); return { ...c, org: c.org }; }
++const volver = (msg: string) => { revalidatePath("/proveedores"); revalidatePath("/precios"); redirect(`/proveedores?msg=${encodeURIComponent(msg.slice(0, 600))}`); };
++const id = z.string().uuid();
++const Fila = z.object({ codigo: z.string().trim().min(1).max(80), descripcion: z.string().max(500), unidad: z.string().max(30),
++  precio: z.number().positive().max(1e9), cotizado_el: z.string().transform(s => s || null), referencia: z.string().max(200).transform(s => s || null) });
++type Insumo = { id: string; clave: string; descripcion: string; unidad: string; precio: number };
++const insumos = (sb: Awaited<ReturnType<typeof ctx>>["sb"], org: string) =>
++  todas<Insumo>((a, b) => sb.from("insumos").select("id,clave,descripcion,unidad,precio").eq("org_id", org).order("clave").range(a, b));
++
++export async function importarProveedor(nombre: string, filas: unknown[]): Promise<string> {
++  const { sb, org } = await w();
++  const n = z.string().trim().min(1).max(120).safeParse(nombre);
++  if (!n.success || !filas.length || filas.length > 5000) return "Escribe el proveedor y sube entre 1 y 5,000 filas.";
++  const validas = new Map<string, z.infer<typeof Fila>>(); let malas = 0;
++  for (const f of filas) { const p = Fila.safeParse(f); if (p.success) validas.set(p.data.codigo, p.data); else malas++; }
++  if (!validas.size) return "Ninguna fila tiene código y precio. Revisa los encabezados.";
++  const { data: prov, error } = await sb.from("proveedores").upsert({ org_id: org, nombre: n.data }, { onConflict: "org_id,nombre" }).select("id").single();
++  if (error) return error.message.includes("proveedores") ? "Falta correr la migración 0021_proveedores.sql." : error.message;
++  const ya = new Set((await todas<{ codigo: string }>((a, b) => sb.from("proveedor_precios").select("codigo").eq("proveedor_id", prov.id).order("codigo").range(a, b))).map(x => x.codigo));
++  const ins = await insumos(sb, org);
++  const unidad = (u: string) => normaliza(u);
++  const porClave = new Map(ins.map(i => [i.clave, i])), porTexto = new Map(ins.map(i => [`${normaliza(i.descripcion)}|${unidad(i.unidad)}`, i]));
++  const todasFilas = [...validas.values()].map(f => ({ ...f, org_id: org, proveedor_id: prov.id }));
++  // Las ya conocidas conservan su vínculo; las nuevas se vinculan solo si coinciden también en unidad
++  const nuevas = todasFilas.filter(f => !ya.has(f.codigo)).map(f => {
++    const c = porClave.get(f.codigo);
++    const i = c && unidad(c.unidad) === unidad(f.unidad) ? c : porTexto.get(`${normaliza(f.descripcion)}|${unidad(f.unidad)}`);
++    return { ...f, insumo_id: i?.id ?? null };
++  });
++  for (const grupo of [todasFilas.filter(f => ya.has(f.codigo)), nuevas]) if (grupo.length) {
++    const r = await sb.from("proveedor_precios").upsert(grupo);
++    if (r.error) return r.error.message;
++  }
++  revalidatePath("/proveedores");
++  return `${validas.size} precios guardados; ${nuevas.filter(f => f.insumo_id).length} nuevos vinculados solos.${malas ? ` ${malas} filas omitidas por datos inválidos.` : ""}`;
++}
++export async function vincular(f: FormData) {
++  const { sb, org } = await w();
++  const d = z.object({ proveedor: id, codigo: z.string().min(1), clave: z.string().trim().min(1), factor: z.coerce.number().positive().max(1e6) }).safeParse(Object.fromEntries(f));
++  if (!d.success) volver("Indica la clave del insumo y un factor mayor que cero.");
++  const { data: i } = await sb.from("insumos").select("id").eq("org_id", org).eq("clave", d.data!.clave).maybeSingle();
++  if (!i) volver(`No existe el insumo ${d.data!.clave}.`);
++  const { error } = await sb.from("proveedor_precios").update({ insumo_id: i!.id, factor: d.data!.factor }).eq("proveedor_id", d.data!.proveedor).eq("codigo", d.data!.codigo);
++  volver(error ? error.message : "Vinculado.");
++}
++export async function enviarALista(f: FormData) {
++  const { sb, org } = await w();
++  const lista = id.parse(f.get("lista"));
++  const cots = await todas<any>((a, b) => sb.from("proveedor_precios").select("insumo_id,precio,factor,cotizado_el,referencia,proveedores(nombre)").eq("org_id", org).not("insumo_id", "is", null).order("proveedor_id").order("codigo").range(a, b));
++  if (!cots.length) volver("No hay precios vinculados a insumos.");
++  const elegidos = elegir(cots.map(c => ({ ...c, precio: Number(c.precio), factor: Number(c.factor), proveedor: c.proveedores.nombre })));
++  const antes = new Map((await insumos(sb, org)).map(i => [i.id, i]));
++  const raros = elegidos.filter(e => atipico(Number(antes.get(e.insumo_id)?.precio), e.precio)).map(e => antes.get(e.insumo_id)!.clave);
++  const { error } = await sb.from("precios").upsert(elegidos.map(e => ({ ...e, lista_id: lista, org_id: org })));
++  volver(error ? error.message : `${elegidos.length} precios enviados a la lista.${raros.length ? ` Revisa antes de publicar, cambian 25 % o más: ${raros.slice(0, 20).join(", ")}.` : ""}`);
++}
+diff --git a/src/app/proveedores/page.tsx b/src/app/proveedores/page.tsx
+new file mode 100644
+index 0000000..2bd1e32
+--- /dev/null
++++ b/src/app/proveedores/page.tsx
+@@ -0,0 +1,32 @@
++import { ctx } from "@/lib/org";
++import { todas } from "@/lib/explosion";
++import Carga from "./Carga";
++import { enviarALista, vincular } from "./actions";
++
++const caja = "border rounded px-2 py-1 bg-transparent", boton = "border rounded px-3 py-1";
++export default async function Proveedores({ searchParams }: { searchParams: Promise<{ msg?: string }> }) {
++  const { msg } = await searchParams;
++  const { sb, canWrite } = await ctx();
++  const [sin, { data: listas }, ins] = await Promise.all([
++    sb.from("proveedor_precios").select("proveedor_id,codigo,descripcion,unidad,precio,proveedores(nombre)", { count: "exact" }).is("insumo_id", null).order("descripcion").limit(50),
++    sb.from("listas_precios").select("id,nombre").is("publicada_at", null),
++    todas<{ clave: string; descripcion: string; unidad: string }>((a, b) => sb.from("insumos").select("clave,descripcion,unidad").order("clave").order("id").range(a, b))]);
++  if (sin.error) return <p>Falta correr la migración 0021_proveedores.sql en Supabase.</p>;
++  if (!canWrite) return <p>No tienes permiso para editar proveedores.</p>;
++  return <div className="space-y-4">
++    <h1 className="text-xl font-semibold">Proveedores</h1>
++    {msg && <p role="status" className="border rounded p-2">{msg}</p>}
++    <p>Columnas: codigo (o clave), descripcion, unidad, precio, fecha, referencia. Precios sin IVA.</p>
++    <Carga />
++    <form action={enviarALista} className="flex gap-2"><select name="lista" required aria-label="Lista en borrador" className={caja}>{listas?.map(l => <option key={l.id} value={l.id}>{l.nombre}</option>)}</select>
++      <button className={boton} disabled={!listas?.length}>Enviar precios a la lista en borrador</button></form>
++    <h2 className="font-semibold">Sin vincular: {sin.count ?? 0}{(sin.count ?? 0) > 50 && " (se muestran 50)"}</h2>
++    <p>Factor: por cuánto se multiplica el precio del proveedor para llegar a tu unidad. Si vende por millar y usas pieza, es 0.001.</p>
++    <datalist id="insumos">{ins.map(i => <option key={i.clave} value={i.clave}>{i.descripcion} ({i.unidad})</option>)}</datalist>
++    {(sin.data as any[]).map(p => <form key={`${p.proveedor_id}${p.codigo}`} action={vincular} className="flex flex-wrap gap-2 items-center border-t pt-2">
++      <input type="hidden" name="proveedor" value={p.proveedor_id} /><input type="hidden" name="codigo" value={p.codigo} />
++      <span>{p.proveedores?.nombre}: {p.descripcion || p.codigo} · {p.unidad} · ${Number(p.precio).toFixed(2)}</span>
++      <input name="clave" list="insumos" required placeholder="Clave del insumo" aria-label="Clave del insumo" className={caja} />
++      <input name="factor" type="number" step="any" min="0" defaultValue="1" required aria-label="Factor" className={caja} /><button className={boton}>Vincular</button></form>)}
++  </div>;
++}
+diff --git a/src/lib/proveedores.ts b/src/lib/proveedores.ts
+new file mode 100644
+index 0000000..5d119fa
+--- /dev/null
++++ b/src/lib/proveedores.ts
+@@ -0,0 +1,23 @@
++import { estadoPrecio } from "./listas";
++
++// Acepta AAAA-MM-DD, DD/MM/AAAA o la fecha que entrega Excel. Devuelve "" si no la entiende.
++export function fechaISO(v: string) {
++  const mx = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
++  const t = mx ? `${mx[3]}-${mx[2].padStart(2, "0")}-${mx[1].padStart(2, "0")}` : v;
++  const d = new Date(t);
++  if (!v || Number.isNaN(d.getTime())) return "";
++  const iso = d.toISOString().slice(0, 10);
++  return /^\d{4}-/.test(t) && !iso.startsWith(t.slice(0, 10)) ? "" : iso;
++}
++export type Cotizacion = { insumo_id: string; precio: number; factor: number; cotizado_el: string | null; referencia: string | null; proveedor: string };
++// Por insumo: la más barata entre las vigentes con respaldo; si no hay, la más reciente
++export function elegir(cots: Cotizacion[], hoy = new Date()) {
++  const porInsumo = new Map<string, Cotizacion[]>();
++  for (const c of cots) porInsumo.set(c.insumo_id, [...(porInsumo.get(c.insumo_id) ?? []), c]);
++  const unit = (c: Cotizacion) => Math.round(c.precio * c.factor * 1e4) / 1e4;
++  return [...porInsumo.values()].map(cs => {
++    const vigentes = cs.filter(c => estadoPrecio(c, hoy) === "validado").sort((a, b) => unit(a) - unit(b));
++    const c = vigentes[0] ?? [...cs].sort((a, b) => (b.cotizado_el ?? "").localeCompare(a.cotizado_el ?? ""))[0];
++    return { insumo_id: c.insumo_id, precio: unit(c), proveedor: c.proveedor, referencia: c.referencia, cotizado_el: c.cotizado_el };
++  });
++}
+diff --git a/supabase/migrations/0021_proveedores.sql b/supabase/migrations/0021_proveedores.sql
+new file mode 100644
+index 0000000..736a2b2
+--- /dev/null
++++ b/supabase/migrations/0021_proveedores.sql
+@@ -0,0 +1,19 @@
++create table proveedores (
++  id uuid primary key default gen_random_uuid(), org_id uuid not null references organizations on delete cascade,
++  nombre text not null check (length(nombre) between 1 and 120), unique(org_id,nombre), unique(id,org_id));
++create table proveedor_precios (
++  proveedor_id uuid not null, org_id uuid not null, codigo text not null,
++  descripcion text not null default '', unidad text not null default '',
++  precio numeric(14,4) not null check (precio > 0), cotizado_el date, referencia text,
++  insumo_id uuid, factor numeric(16,8) not null default 1 check (factor > 0),  -- precio del insumo = precio × factor
++  primary key (proveedor_id, codigo),
++  foreign key (proveedor_id,org_id) references proveedores(id,org_id) on delete cascade,
++  foreign key (insumo_id,org_id) references insumos(id,org_id) on delete set null (insumo_id));
++do $$ declare t text; begin foreach t in array array['proveedores','proveedor_precios'] loop
++  execute format('alter table %I enable row level security', t);
++  execute format('create policy %1$s_sel on %1$s for select using (is_member(org_id))', t);
++  execute format('create policy %1$s_mod on %1$s for all using (can_write(org_id)) with check (can_write(org_id))', t);
++  execute format('revoke all on %I from anon', t);
++  execute format('grant select, insert, update, delete on %I to authenticated', t);
++end loop; end $$;
++notify pgrst, 'reload schema';
+diff --git a/tests/motor.test.ts b/tests/motor.test.ts
+index 7eebb0d..ef0a0e5 100644
+--- a/tests/motor.test.ts
++++ b/tests/motor.test.ts
+@@ -1,4 +1,5 @@
+ import { test } from "node:test";
++import { elegir, fechaISO } from "../src/lib/proveedores";
+ import { coincide } from "../src/lib/agente/buscar";
+ import { financiamientoPct, cargosPct } from "../src/lib/sobrecostos";
+ import { estadoPrecio } from "../src/lib/listas";
+@@ -61,3 +62,11 @@ test("el agente encuentra conceptos sin importar acentos ni plurales", () => {
+   assert.ok(coincide("Cimentación de piedra", "cimentacion"));
+   assert.ok(!coincide("Muro de block", "muro tabique"));
+ });
++
++test("proveedores: elige la vigente más barata y convierte unidades", () => {
++  const c = { insumo_id: "a", factor: 1, referencia: "F", proveedor: "P", cotizado_el: "2026-12-01", precio: 8 };
++  const [r] = elegir([c, { ...c, precio: 7000, factor: 0.001 }, { ...c, precio: 1, cotizado_el: "2025-01-01" }], new Date("2026-12-24"));
++  assert.equal(r.precio, 7);
++  assert.equal(fechaISO("05/12/2026"), "2026-12-05");
++  assert.equal(fechaISO("31/02/2026"), "");
++});
