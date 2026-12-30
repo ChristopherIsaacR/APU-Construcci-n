@@ -1,0 +1,184 @@
+diff --git a/src/app/agente/Carga.tsx b/src/app/agente/Carga.tsx
+new file mode 100644
+index 0000000..7c99258
+--- /dev/null
++++ b/src/app/agente/Carga.tsx
+@@ -0,0 +1,28 @@
++"use client";
++import { useState } from "react";
++import { leerHojas, numero } from "@/lib/importar";
++import { filasReferencia } from "@/lib/agente/referencia";
++import { cargarReferencia } from "./actions";
++
++export default function Carga() {
++  const [msg, setMsg] = useState(""), [ocupado, setOcupado] = useState(false);
++  async function enviar(f: FormData) {
++    setOcupado(true);
++    try {
++      const [hoja] = await leerHojas(f.get("archivo") as File);
++      const { filas, malas } = filasReferencia(hoja.data, numero);
++      let error = "";
++      for (let i = 0; i < filas.length && !error; i += 1000) {
++        setMsg(`Cargando ${i} de ${filas.length}…`);
++        error = await cargarReferencia(filas.slice(i, i + 1000));
++        if (error && i) error += ` Sí quedaron las primeras ${i} filas.`;
++      }
++      setMsg(error || `${filas.length} filas cargadas.${malas.length ? ` ${malas.length} omitidas (filas ${malas.slice(0, 15).join(", ")}).` : ""}`);
++    } catch (e) { setMsg(e instanceof Error ? e.message : "No se pudo leer el archivo."); }
++    setOcupado(false);
++  }
++  return <form action={enviar} className="flex flex-wrap gap-2 items-center border rounded p-3">
++    <label>Catálogo de conceptos (CSV): <input name="archivo" type="file" accept=".csv,.xlsx" required /></label>
++    <button disabled={ocupado} className="border rounded px-3 py-1">Cargar catálogo</button>
++    <p role="status" className="w-full">{msg}</p></form>;
++}
+diff --git a/src/app/agente/actions.ts b/src/app/agente/actions.ts
+index f55df47..0a18312 100644
+--- a/src/app/agente/actions.ts
++++ b/src/app/agente/actions.ts
+@@ -1,7 +1,8 @@
+ "use server";
++import { z } from "zod";
+ import { ctx } from "@/lib/org";
+ import { interpretarConsulta, mensajeErrorIA } from "@/lib/ia";
+-import { calcularApu, consultarHistorial, type Fila } from "@/lib/agente/herramientas";
++import { calcularApu, consultarHistorial, consultarReferencia, type Fila } from "@/lib/agente/herramientas";
+ 
+ export type Respuesta = { texto: string; filas: Fila[]; anterior: string };
+ export async function preguntar(prev: Respuesta, f: FormData): Promise<Respuesta> {
+@@ -17,13 +18,26 @@ export async function preguntar(prev: Respuesta, f: FormData): Promise<Respuesta
+   const anterior = `concepto=${c.concepto}; proyecto=${c.proyecto}`;
+   try {
+     const r = c.intencion === "historial" ? await consultarHistorial(sb, org, c.concepto, c.proyecto) : await calcularApu(sb, org, c.concepto, c.proyecto);
+-    if (r.aviso) return { texto: r.aviso, filas: [], anterior };
++    const ref = await consultarReferencia(sb, org, c.concepto);
++    if (r.aviso && !ref.total) return { texto: r.aviso, filas: [], anterior };
+     const donde = c.proyecto ? ` en «${c.proyecto}»` : "";
+-    const texto = !r.total ? `No encontré «${c.concepto}»${donde}${c.intencion === "historial" ? " en cotizaciones entregadas" : " en las matrices"}.`
+-      : `${c.intencion === "historial" ? "Cotizaciones entregadas" : "Cálculo de hoy"} de «${c.concepto}»${donde}: ${r.total} resultado(s)${r.total > r.filas.length ? `, muestro ${r.filas.length}` : ""}.`;
+-    return { texto, filas: r.filas, anterior };
++    const propio = c.intencion === "historial" ? "cotizaciones entregadas" : "matrices";
++    const texto = [r.aviso, `«${c.concepto}»${donde}: ${r.total} resultado(s) en ${propio} y ${ref.total} en el catálogo CSV.`,
++      r.total > r.filas.length || ref.total > ref.filas.length ? "Muestro los primeros; agrega palabras para afinar." : ""].filter(Boolean).join(" ");
++    return { texto, filas: [...r.filas, ...ref.filas], anterior };
+   } catch (e) {
+     console.error("[agente]", e);
+-    return no("No pude consultar la base de datos. Revisa que estén aplicadas las migraciones hasta la 0020.");
++    return no("No pude consultar la base de datos. Revisa que estén aplicadas las migraciones hasta la 0022.");
+   }
+ }
++
++export async function cargarReferencia(filas: unknown[]): Promise<string> {
++  const { sb, org, canWrite } = await ctx();
++  if (!org || !canWrite) return "Sin permiso para editar.";
++  const t = z.string().max(100);
++  const p = z.array(z.object({ linea: t, codigo: t.min(1), descripcion: z.string().min(1).max(3000), unidad: t, costo_directo: z.number().min(0).max(1e10) })).max(1000).safeParse(filas);
++  if (!p.success) return "Hay filas con datos inválidos o demasiado largos.";
++  const unicas = new Map(p.data.map(f => [`${f.linea}|${f.codigo}`, { ...f, org_id: org }]));
++  const { error } = await sb.from("conceptos_referencia").upsert([...unicas.values()]);
++  return error ? `No se guardó: ${error.message}` : "";
++}
+diff --git a/src/app/agente/page.tsx b/src/app/agente/page.tsx
+index 0d01df0..233d78a 100644
+--- a/src/app/agente/page.tsx
++++ b/src/app/agente/page.tsx
+@@ -1,13 +1,15 @@
+ "use client";
+ import { useActionState, useState } from "react";
++import Carga from "./Carga";
+ import { preguntar, type Respuesta } from "./actions";
+ 
+-const pesos = (n: number | null | undefined) => (n == null ? "Faltan precios" : n.toLocaleString("es-MX", { style: "currency", currency: "MXN" }));
++const pesos = (n: number | null | undefined) => (n === undefined ? "—" : n === null ? "Faltan precios" : n.toLocaleString("es-MX", { style: "currency", currency: "MXN" }));
+ export default function Agente() {
+   const [r, enviar, ocupado] = useActionState<Respuesta, FormData>(preguntar, { texto: "", filas: [], anterior: "" });
+   const [q, setQ] = useState("");
+   return <div className="space-y-4">
+     <h1 className="text-xl font-semibold">Consultas</h1>
++    <Carga />
+     <form action={enviar} className="flex gap-2">
+       <input name="pregunta" value={q} onChange={e => setQ(e.target.value)} maxLength={500} required aria-label="Pregunta" placeholder="¿Cuánto costó el m² de muro de tabique en el proyecto X?" className="border rounded px-2 py-1 bg-transparent flex-1" />
+       <button disabled={ocupado} className="border rounded px-3 py-1">{ocupado ? "Buscando…" : "Preguntar"}</button></form>
+@@ -15,6 +17,6 @@ export default function Agente() {
+     {r.filas.length > 0 && <div className="overflow-x-auto"><table className="w-full text-left text-sm">
+       <thead><tr><th>Concepto</th><th>Unidad</th><th>Costo directo</th><th>P.U. sin IVA</th><th>Fuente</th></tr></thead>
+       <tbody>{r.filas.map((f, i) => <tr key={i} className="border-t align-top"><td>{f.clave} · {f.descripcion}</td><td>{f.unidad}</td>
+-        <td>{f.costo === undefined ? "—" : pesos(f.costo)}</td><td>{pesos(f.pu)}</td><td>{f.fuente}</td></tr>)}</tbody></table></div>}
++        <td>{pesos(f.costo)}</td><td>{pesos(f.pu)}</td><td>{f.fuente}</td></tr>)}</tbody></table></div>}
+   </div>;
+ }
+diff --git a/src/lib/agente/herramientas.ts b/src/lib/agente/herramientas.ts
+index a58d5a9..38bb3c9 100644
+--- a/src/lib/agente/herramientas.ts
++++ b/src/lib/agente/herramientas.ts
+@@ -35,3 +35,11 @@ export async function calcularApu(sb: SB, org: string, concepto: string, proyect
+   }));
+   return { total: si.length, filas, aviso: undefined as string | undefined };
+ }
++
++// Conceptos cargados desde CSV: solo traen costo directo
++export async function consultarReferencia(sb: SB, org: string, concepto: string) {
++  const todos = await todas<any>((a, b) => sb.from("conceptos_referencia").select("linea,codigo,descripcion,unidad,costo_directo").eq("org_id", org).order("codigo").order("linea").range(a, b));
++  const si = todos.filter(f => coincide(`${f.codigo} ${f.linea} ${f.descripcion}`, concepto));
++  return { total: si.length, filas: si.slice(0, MAX).map((f): Fila => ({ clave: f.codigo, descripcion: f.descripcion, unidad: f.unidad,
++    costo: Number(f.costo_directo), pu: undefined as unknown as null, fuente: `Catálogo CSV${f.linea ? `, línea ${f.linea}` : ""}` })) };
++}
+diff --git a/src/lib/agente/referencia.ts b/src/lib/agente/referencia.ts
+new file mode 100644
+index 0000000..a3547d5
+--- /dev/null
++++ b/src/lib/agente/referencia.ts
+@@ -0,0 +1,15 @@
++// Convierte las celdas del CSV (primera fila = encabezados) en conceptos de referencia
++const encabezado = (v: unknown) => String(v ?? "").normalize("NFD").toLowerCase().replace(/[^a-z]/g, "");
++export function filasReferencia(data: unknown[][], numero: (v: string) => unknown) {
++  const enc = (data[0] ?? []).map(encabezado);
++  const col = ["linea", "codigo", "descripcion", "unidad", "costodirecto"].map(n => enc.indexOf(n));
++  if (col.some(i => i < 0)) throw new Error("La primera fila debe tener LINEA, CODIGO, DESCRIPCION, UNIDAD y COSTO_DIRECTO.");
++  const filas = [], malas: number[] = [];
++  for (let n = 1; n < data.length; n++) {
++    const [linea, codigo, descripcion, unidad, costo] = col.map(i => String(data[n][i] ?? "").trim());
++    const costo_directo = costo ? Number(numero(costo) ?? NaN) : NaN;
++    if (!codigo || !descripcion || !(costo_directo >= 0)) malas.push(n + 1);
++    else filas.push({ linea, codigo, descripcion, unidad, costo_directo });
++  }
++  return { filas, malas };
++}
+diff --git a/supabase/migrations/0022_referencia.sql b/supabase/migrations/0022_referencia.sql
+new file mode 100644
+index 0000000..88dbf26
+--- /dev/null
++++ b/supabase/migrations/0022_referencia.sql
+@@ -0,0 +1,11 @@
++-- Catálogo de referencia: conceptos con costo directo, sin matriz
++create table conceptos_referencia (
++  org_id uuid not null references organizations on delete cascade, linea text not null default '', codigo text not null,
++  descripcion text not null, unidad text not null default '', costo_directo numeric(14,4) not null check (costo_directo >= 0),
++  primary key (org_id, linea, codigo));
++alter table conceptos_referencia enable row level security;
++create policy ref_sel on conceptos_referencia for select using (is_member(org_id));
++create policy ref_mod on conceptos_referencia for all using (can_write(org_id)) with check (can_write(org_id));
++revoke all on conceptos_referencia from anon;
++grant select, insert, update, delete on conceptos_referencia to authenticated;
++notify pgrst, 'reload schema';
+diff --git a/tests/motor.test.ts b/tests/motor.test.ts
+index ef0a0e5..9ae02ce 100644
+--- a/tests/motor.test.ts
++++ b/tests/motor.test.ts
+@@ -1,4 +1,5 @@
+ import { test } from "node:test";
++import { filasReferencia } from "../src/lib/agente/referencia";
+ import { elegir, fechaISO } from "../src/lib/proveedores";
+ import { coincide } from "../src/lib/agente/buscar";
+ import { financiamientoPct, cargosPct } from "../src/lib/sobrecostos";
+@@ -70,3 +71,10 @@ test("proveedores: elige la vigente más barata y convierte unidades", () => {
+   assert.equal(fechaISO("05/12/2026"), "2026-12-05");
+   assert.equal(fechaISO("31/02/2026"), "");
+ });
++
++test("lee el CSV de conceptos con sus cinco columnas", () => {
++  const r = filasReferencia([["LINEA", "CODIGO", "DESCRIPCION", "UNIDAD", "COSTO_DIRECTO"],
++    ["Albañilería", "A-01", "Muro de tabique", "m2", "350.50"], ["", "A-02", "Sin costo", "m2", ""]], v => Number(v));
++  assert.equal(r.filas[0].costo_directo, 350.5);
++  assert.deepEqual(r.malas, [3]);
++});
