@@ -50,6 +50,7 @@ export default async function ProyectoDetalle({ params, searchParams }: { params
           <p className="text-sm text-slate-600">{[p.cliente && `Cliente: ${p.cliente}`, p.ubicacion, fechaMx(p.fecha)].filter(Boolean).join(" · ")}</p></div>
         <div className="flex flex-wrap gap-2">
           <ElegirEmpresa href={`${volver}/imprimir`} texto="Descargar PDF" membretes={membretes} principal />
+          {conceptos.length > 0 && <Link className="btn2" href={`${volver}/hoja`}>Vista de hoja</Link>}
           {conceptos.length > 0 && <a className="btn2" href={`${volver}/excel`} title="El presupuesto en Excel, con fórmulas para que puedas ajustarlo"><IconDown />Descargar Excel</a>}
           {conceptos.length > 0 && <Link className="btn2" href={`${volver}/explosion`} title="Todo el material y la mano de obra que necesita la obra">Explosión de insumos</Link>}
           {conceptos.length > 0 && <Link className="btn2" href={`${volver}/programa`} title="Cuándo se hace cada parte de la obra y cuánto dinero se ejecuta por mes, quincena o semana">Programa de obra</Link>}
