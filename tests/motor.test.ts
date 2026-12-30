@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { planImportacion, type MatrizArchivo } from "../src/lib/planImportacion";
 import { explosionar, type Matriz } from "../src/lib/explosion";
 import { valoresDe, anioSugerido } from "../src/lib/fsr";
+import { elegir, fechaISO } from "../src/lib/proveedores";
 
 const m = (clave: string, tipo: string, ...claves: string[]): MatrizArchivo =>
   ({ clave, tipo, descripcion: clave, unidad: "m2", fallas: [], lineas: claves.map((c, i) => ({ clave: c, cantidad: 1, fila: i + 2 })) });
@@ -34,4 +35,11 @@ test("herramienta menor se calcula sobre la cuadrilla", () => {
 test("salarios 2027 y cotización de diciembre", () => {
   assert.equal(valoresDe(2027, "general").salario_minimo, 348.12);
   assert.equal(anioSugerido(new Date(2026, 11, 24)), 2027);
+});
+test("proveedores: elige la vigente más barata y convierte unidades", () => {
+  const c = { insumo_id: "a", factor: 1, referencia: "F", proveedor: "P", cotizado_el: "2026-12-01", precio: 8 };
+  const [r] = elegir([c, { ...c, precio: 7000, factor: 0.001 }, { ...c, precio: 1, cotizado_el: "2025-01-01" }], new Date("2026-12-24"));
+  assert.equal(r.precio, 7);
+  assert.equal(fechaISO("05/12/2026"), "2026-12-05");
+  assert.equal(fechaISO("31/02/2026"), "");
 });
