@@ -1,0 +1,215 @@
+diff --git a/src/app/actions.ts b/src/app/actions.ts
+index e2a10a9..7d29e93 100644
+--- a/src/app/actions.ts
++++ b/src/app/actions.ts
+@@ -540,7 +540,7 @@ export async function deshacerFsr(id: string): Promise<{ ok: true; n: number } |
+ // ---------- Presupuesto entregado ----------
+ const FALLA_ENTREGA: Record<string, Falla> = {
+   sin_permiso: { ok: false, error: "No tienes permiso para entregar o reabrir presupuestos.", ayuda: "Pide a un administrador de tu empresa que te dé permiso de edición." },
+-  sin_precio: { ok: false, error: "No se puede entregar: faltan precios en la lista de esta obra.", ayuda: "Captúralos en «Precios por región» y vuelve a intentar." },
++  sin_precio: { ok: false, error: "No se puede entregar: faltan precios en la lista de esta obra.", ayuda: "Captúralos en «Listas de precios» y vuelve a intentar." },
+   ya_entregado: { ok: false, error: "Este presupuesto ya estaba marcado como entregado.", ayuda: "Recarga la página para verlo al día." },
+   sin_conceptos: { ok: false, error: "El presupuesto no tiene conceptos.", ayuda: "Agrega al menos uno antes de entregarlo." },
+   tiene_estimaciones: { ok: false, error: "No se puede reabrir: esta obra ya tiene estimaciones.", ayuda: "Se cobraron con estos precios. Para reabrirlo tendrías que eliminar primero sus estimaciones." },
+diff --git a/src/app/apus/[id]/imprimir/page.tsx b/src/app/apus/[id]/imprimir/page.tsx
+index 4ff6c7a..6d8c41f 100644
+--- a/src/app/apus/[id]/imprimir/page.tsx
++++ b/src/app/apus/[id]/imprimir/page.tsx
+@@ -23,7 +23,7 @@ export default async function ImprimirTarjeta({ params, searchParams }: { params
+   const { sb, orgName } = await ctx();
+   const [an, ms] = await Promise.all([cargarAnalisis(sb, id, [], (await searchParams).obra), cargarMembretes(sb)]);
+   if (!an) notFound();
+-  if (an.incompleta) return <p>Faltan precios en la lista de esta obra. Captúralos en «Precios por región».</p>;
++  if (an.incompleta) return <p>Faltan precios en la lista de esta obra. Captúralos en «Listas de precios».</p>;
+   const m = elegirMembrete(ms, empresa, orgName);
+   const { a, lineas, sub, herr, seg, cd, pu, factor, esConcepto } = an;
+   const hoy = new Date().toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" });
+diff --git a/src/app/layout.tsx b/src/app/layout.tsx
+index caff20a..0e3993d 100644
+--- a/src/app/layout.tsx
++++ b/src/app/layout.tsx
+@@ -13,7 +13,7 @@ export default async function Root({ children }: { children: React.ReactNode })
+       <Link href="/" className="shrink-0" aria-label="Inicio">
+         {/* eslint-disable-next-line @next/next/no-img-element */}
+         <img src="/logo-rocal-header.png" alt="Rocal Consultoría y Construcciones" width={150} height={44} className="h-11 w-auto" /></Link>
+-      {user && <><Link href="/insumos">Insumos</Link><Link href="/precios">Precios por región</Link><Link href="/apus">Matrices de APU</Link><Link href="/proyectos">Presupuestos</Link><Link href="/importar">Importar</Link>
++      {user && <><Link href="/insumos">Insumos</Link><Link href="/precios">Listas de precios</Link><Link href="/apus">Matrices de APU</Link><Link href="/proyectos">Presupuestos</Link><Link href="/importar">Importar</Link>
+         <form action={salir} className="ml-auto"><button className="underline">Salir</button></form></>}
+     </nav></header>
+     <main className="max-w-5xl mx-auto p-4">{children}</main></body></html>);
+diff --git a/src/app/precios/actions.ts b/src/app/precios/actions.ts
+index 2428d0c..be6904b 100644
+--- a/src/app/precios/actions.ts
++++ b/src/app/precios/actions.ts
+@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
+ import { ctx } from "@/lib/org";
+ import { todas } from "@/lib/explosion";
+ import { atipico } from "@/lib/listas";
++import { calcularExplosion } from "@/lib/explosion";
++import { cargosPct, financiamientoPct } from "@/lib/sobrecostos";
+ 
+ async function w() { const c = await ctx(); if (!c.org || !c.canWrite) throw new Error("Sin permiso para editar"); return { ...c, org: c.org }; }
+ const id = z.string().uuid();
+@@ -15,7 +17,7 @@ const fila = z.object({ precio: z.coerce.number().positive().max(1e9), proveedor
+ 
+ export async function crearLista(f: FormData) {
+   const { sb, org } = await w();
+-  const d = z.object({ region: z.enum(["puebla", "tlaxcala"]), nombre: z.string().trim().min(1).max(80) }).parse(Object.fromEntries(f));
++  const d = z.object({ nombre: z.string().trim().min(1).max(80) }).parse(Object.fromEntries(f));
+   const { error } = await sb.from("listas_precios").insert({ ...d, org_id: org });
+   volver(error ? error.message : "Lista creada.");
+ }
+@@ -70,3 +72,23 @@ export async function guardarPorcentajes(f: FormData) {
+   const { error } = await sb.from("projects").update(p.data!).eq("id", obra);
+   volver(error ? error.message : "Porcentajes guardados.", `&obra=${obra}`);
+ }
++export async function calcularSobrecostos(f: FormData) {
++  const { sb } = await w();
++  const obra = id.parse(f.get("obra")), q = `&obra=${obra}`;
++  const num = (max: number) => z.coerce.number().min(0).max(max);
++  const d = z.object({ meses: z.coerce.number().int().min(1).max(120), anticipo: num(100), tasa: num(100), isn: num(10), retencion: num(5) }).safeParse(Object.fromEntries(f));
++  if (!d.success) volver("Revisa los datos del cálculo.", q);
++  const [{ data: p }, x] = await Promise.all([sb.from("projects").select("indirecto_pct,utilidad_pct").eq("id", obra).maybeSingle(), calcularExplosion(sb, obra)]);
++  if (p?.indirecto_pct == null || p.utilidad_pct == null) volver("Primero guarda el % de indirectos y de utilidad de la obra.", q);
++  if (!x?.total || x.renglones.some(r => !(r.precio > 0))) volver("La obra no tiene conceptos o le faltan precios.", q);
++  const mo = x!.renglones.filter(r => r.tipo === "mano_obra");
++  const ins = await todas<{ id: string; fsr: number }>((a, b) => sb.from("insumos").select("id,fsr").eq("tipo", "mano_obra").order("id").range(a, b));
++  const fsr = new Map(ins.map(i => [i.id, Number(i.fsr) || 1]));
++  // Nómina gravable aproximada: salario base × 1.0493 (15 días de aguinaldo y 3 de prima vacacional)
++  const nomina = mo.reduce((s, r) => s + r.importe / (fsr.get(r.id) ?? 1), 0) * 1.0493;
++  const v = d.data!, fin = financiamientoPct(v.meses, v.anticipo, v.tasa);
++  const antes = x!.total * (1 + Number(p!.indirecto_pct) / 100) * (1 + fin / 100) * (1 + Number(p!.utilidad_pct) / 100);
++  const car = cargosPct(antes, nomina, v.isn, v.retencion);
++  const { error } = await sb.from("projects").update({ financiamiento_pct: fin, cargos_pct: car }).eq("id", obra);
++  volver(error ? error.message : `Guardado: financiamiento ${fin} % y cargos adicionales ${car} %.`, q);
++}
+diff --git a/src/app/precios/page.tsx b/src/app/precios/page.tsx
+index cf0f0a7..3c223f1 100644
+--- a/src/app/precios/page.tsx
++++ b/src/app/precios/page.tsx
+@@ -2,16 +2,16 @@ import { ctx } from "@/lib/org";
+ import { calcularExplosion, todas } from "@/lib/explosion";
+ import { estadoPrecio } from "@/lib/listas";
+ import { SOBRE } from "@/lib/analisis";
+-import { asignarLista, guardarPorcentajes, capturarPrecio, cargarPrecios, crearLista, publicarLista } from "./actions";
++import { asignarLista, calcularSobrecostos, guardarPorcentajes, capturarPrecio, cargarPrecios, crearLista, publicarLista } from "./actions";
+ 
+ const caja = "border rounded px-2 py-1 bg-transparent", boton = "border rounded px-3 py-1";
+ export default async function Precios({ searchParams }: { searchParams: Promise<{ msg?: string; obra?: string }> }) {
+   const { msg, obra } = await searchParams;
+   const { sb, canWrite } = await ctx();
+   const [{ data: listas, error }, { data: obras }] = await Promise.all([
+-    sb.from("listas_precios").select("*").order("region").order("created_at", { ascending: false }),
++    sb.from("listas_precios").select("*").order("created_at", { ascending: false }),
+     sb.from("projects").select("*").order("created_at", { ascending: false }).limit(200)]);
+-  if (error) return <p>Falta correr la migración 0017_listas_precios.sql en Supabase.</p>;
++  if (error) return <p>Falta correr la migración 0017 y 0019 en Supabase.</p>;
+   const resumen = new Map(await Promise.all((listas ?? []).map(async l => {
+     const ps = await todas<any>((a, b) => sb.from("precios").select("proveedor,referencia,cotizado_el").eq("lista_id", l.id).order("insumo_id").range(a, b));
+     return [l.id, `${ps.length} precios, ${ps.filter(p => estadoPrecio(p) === "validado").length} validados`] as const;
+@@ -22,13 +22,12 @@ export default async function Precios({ searchParams }: { searchParams: Promise<
+   const faltan = x?.renglones.filter(r => !(r.precio > 0)) ?? [];
+ 
+   return <div className="space-y-6">
+-    <h1 className="text-xl font-semibold">Precios por región</h1>
++    <h1 className="text-xl font-semibold">Listas de precios</h1>
+     {msg && <p role="status" className="border rounded p-2">{msg}</p>}
+     {canWrite && <form action={crearLista} className="flex flex-wrap gap-2">
+-      <select name="region" className={caja}><option value="puebla">Puebla</option><option value="tlaxcala">Tlaxcala</option></select>
+       <input name="nombre" required placeholder="Nombre, p. ej. 2027-01" className={caja} /><button className={boton}>Crear lista</button></form>}
+     <ul className="space-y-3">{listas?.map(l => <li key={l.id} className="border rounded p-3">
+-      <b>{l.region === "puebla" ? "Puebla" : "Tlaxcala"} · {l.nombre}</b> — {resumen.get(l.id)} · {l.publicada_at ? "publicada" : "borrador"}
++      <b>{l.nombre}</b> — {resumen.get(l.id)} · {l.publicada_at ? "publicada" : "borrador"}
+       {canWrite && !l.publicada_at && <div className="flex flex-wrap gap-3 mt-2">
+         <form action={cargarPrecios} className="flex gap-2"><input type="hidden" name="lista" value={l.id} /><input type="file" name="archivo" accept=".csv" required /><button className={boton}>Cargar CSV</button></form>
+         <form action={publicarLista}><input type="hidden" name="lista" value={l.id} /><button className={boton}>Publicar</button></form></div>}
+@@ -38,7 +37,7 @@ export default async function Precios({ searchParams }: { searchParams: Promise<
+       <a className="underline" href={`/precios?obra=${o.id}`}>{o.nombre}</a>
+       <form action={asignarLista} className="flex gap-2"><input type="hidden" name="obra" value={o.id} />
+         <select name="lista" defaultValue={o.lista_id ?? ""} className={caja}><option value="">Precios del catálogo</option>
+-          {listas?.filter(l => l.publicada_at).map(l => <option key={l.id} value={l.id}>{l.region} · {l.nombre}</option>)}</select>
++          {listas?.filter(l => l.publicada_at).map(l => <option key={l.id} value={l.id}>{l.nombre}</option>)}</select>
+         {canWrite && <button className={boton}>Asignar</button>}</form></li>)}</ul>
+     {sel && x && <section className="space-y-2"><h2 className="font-semibold">{faltan.length ? `Faltan ${faltan.length} precios en ${sel.nombre}` : `${sel.nombre}: no faltan precios`}</h2>
+       {canWrite && faltan.map(r => <form key={r.id} action={capturarPrecio} className="flex flex-wrap gap-2 items-center">
+@@ -52,6 +51,10 @@ export default async function Precios({ searchParams }: { searchParams: Promise<
+       {canWrite && <form key={sel.id} action={guardarPorcentajes} className="flex flex-wrap gap-2 items-end"><input type="hidden" name="obra" value={sel.id} />
+         {SOBRE.map(([k, t]) => <label key={k} className="flex flex-col">{t} %<input name={k} type="number" min="0" max="100" step="0.001" defaultValue={sel[k] ?? ""} className={caja} /></label>)}
+         <button className={boton}>Guardar</button></form>}
++      {canWrite && <form key={`c${sel.id}`} action={calcularSobrecostos} className="flex flex-wrap gap-2 items-end"><input type="hidden" name="obra" value={sel.id} />
++        {([["meses", "Meses de obra", ""], ["anticipo", "Anticipo %", ""], ["tasa", "Tasa anual %", ""], ["isn", "ISN %", "3"], ["retencion", "Retención % (5 al millar = 0.5)", "0"]] as const).map(([k, t, v]) =>
++          <label key={k} className="flex flex-col">{t}<input name={k} type="number" min="0" step="0.001" required defaultValue={v} className={caja} /></label>)}
++        <button className={boton}>Calcular financiamiento y cargos</button></form>}
+       <h2 className="font-semibold">Tarjetas APU con los precios de esta obra</h2>
+       <p>Muestran las matrices de hoy, aunque la obra ya esté entregada.</p>
+       <ul className="flex flex-wrap gap-3">{conceptos.map(c => <li key={c.id}><a className="underline" href={`/apus/${c.apu_id}/imprimir?obra=${sel.id}`}>{c.apus?.clave}</a></li>)}</ul></section>}
+diff --git a/src/app/proyectos/[id]/indirectos/page.tsx b/src/app/proyectos/[id]/indirectos/page.tsx
+index 571093e..a84991d 100644
+--- a/src/app/proyectos/[id]/indirectos/page.tsx
++++ b/src/app/proyectos/[id]/indirectos/page.tsx
+@@ -20,7 +20,7 @@ export default async function Indirectos({ params }: { params: Promise<{ id: str
+     sb.from("indirectos_calculos").select(campos).eq("project_id", id).order("created_at", { ascending: false }).limit(20),
+     sb.from("indirectos_calculos").select("datos").eq("org_id", org).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+     sb.from("entregas").select("id").eq("project_id", id).is("reabierto_at", null).maybeSingle()]);
+-  if (m.error?.message.includes("sin_precio")) return <p>Faltan precios en la lista de esta obra. Captúralos en «Precios por región» antes de calcular indirectos.</p>;
++  if (m.error?.message.includes("sin_precio")) return <p>Faltan precios en la lista de esta obra. Captúralos en «Listas de precios» antes de calcular indirectos.</p>;
+   const fallo = m.error ?? error, historial = (hist ?? []) as Calculo[];
+   if (fallo) console.error("[Indirectos] leer:", fallo.message);
+   const matrices = ((m.data ?? []) as MatrizInd[]).map(x => ({ ...x, pct: Number(x.pct), costo: Number(x.costo), importe: Number(x.importe) }));
+diff --git a/src/lib/sobrecostos.ts b/src/lib/sobrecostos.ts
+new file mode 100644
+index 0000000..a997683
+--- /dev/null
++++ b/src/lib/sobrecostos.ts
+@@ -0,0 +1,13 @@
++// Financiamiento con flujo mensual: gasto uniforme, anticipo al inicio, cada estimación se cobra un mes después
++// y amortiza el anticipo. Solo se cobra interés sobre saldos negativos. Devuelve % sobre costo directo + indirectos.
++export function financiamientoPct(meses: number, anticipoPct: number, tasaAnualPct: number) {
++  const a = anticipoPct / 100, gasto = 1 / meses;
++  let negativos = 0;
++  for (let k = 1; k <= meses; k++) negativos += Math.max(0, k * gasto - a - (k - 1) * (1 - a) * gasto);
++  return Math.round(negativos * (tasaAnualPct / 12) * 1000) / 1000;
++}
++// Cargos: el ISN es un importe sobre la nómina; la retención (5 al millar = 0.5) se despeja: 1/(1 - r)
++export function cargosPct(precioAntesDeCargos: number, nomina: number, isnPct: number, retencionPct: number) {
++  const factor = (1 + nomina * isnPct / 100 / precioAntesDeCargos) / (1 - retencionPct / 100);
++  return Math.round((factor - 1) * 1e5) / 1e3;
++}
+diff --git a/supabase/migrations/0019_lista_unica.sql b/supabase/migrations/0019_lista_unica.sql
+new file mode 100644
+index 0000000..7715a67
+--- /dev/null
++++ b/supabase/migrations/0019_lista_unica.sql
+@@ -0,0 +1,8 @@
++-- Puebla y Tlaxcala comparten precios: la lista ya no tiene región. Las listas existentes se conservan.
++alter table listas_precios disable trigger t_pub;
++update listas_precios l set nombre = left(l.nombre, 65) || ' (' || l.region || ')'
++  where exists (select 1 from listas_precios x where x.org_id=l.org_id and x.nombre=l.nombre and x.id<>l.id);
++alter table listas_precios enable trigger t_pub;
++alter table listas_precios drop column region;
++alter table listas_precios add unique (org_id, nombre);
++notify pgrst, 'reload schema';
+diff --git a/tests/motor.test.ts b/tests/motor.test.ts
+index eb6784d..6741c77 100644
+--- a/tests/motor.test.ts
++++ b/tests/motor.test.ts
+@@ -1,4 +1,5 @@
+ import { test } from "node:test";
++import { financiamientoPct, cargosPct } from "../src/lib/sobrecostos";
+ import { estadoPrecio } from "../src/lib/listas";
+ import assert from "node:assert/strict";
+ import { planImportacion, type MatrizArchivo } from "../src/lib/planImportacion";
+@@ -43,3 +44,13 @@ test("un precio solo es validado con respaldo vigente", () => {
+   assert.equal(estadoPrecio({ ...p, referencia: "" }, hoy), "sin validar");
+   assert.equal(estadoPrecio({ ...p, cotizado_el: "2026-08-01" }, hoy), "vencido");
+ });
++
++test("financiamiento: sin anticipo cuesta un mes de interés; con 100 % no cuesta", () => {
++  assert.equal(financiamientoPct(1, 0, 12), 1);
++  assert.equal(financiamientoPct(6, 100, 12), 0);
++  assert.ok(financiamientoPct(6, 10, 12) > financiamientoPct(6, 30, 12));
++});
++test("cargos: 5 al millar despejado e ISN", () => {
++  assert.equal(cargosPct(1000, 0, 3, 0.5), 0.503);
++  assert.equal(cargosPct(1000, 200, 3, 0), 0.6);
++});
